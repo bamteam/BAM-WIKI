@@ -14,6 +14,8 @@ import { withBase } from 'vitepress'
   <img class="bam-feature-image" :src="withBase('/images/decal-it/featured.jpg')" alt="BAM Decal IT featured preview">
 </div>
 
+The guide covers **version 1.1.5**. See the [interface overview](./features#interface-overview) to find the library, editing controls, and viewport shortcuts.
+
 ## Gallery Slider
 
 <BamGallerySlider />
@@ -28,13 +30,13 @@ import { withBase } from 'vitepress'
   <a class="bam-highlight-link" href="features#decal-library">Save reusable decal collections and browse them with preview thumbnails.</a>
   <a class="bam-highlight-link" href="features#interactive-placement">Edit existing BAM decals with Decal IT EditMode.</a>
   <a class="bam-highlight-link" href="features#decal-carve">Cut or restore decal regions with Decal Carve.</a>
-  <a class="bam-highlight-link" href="../installation">Install BAM addons from Blender Extensions or a local archive.</a>
+  <a class="bam-highlight-link" href="installation">Install BAM Decal IT from Blender Extensions or a local archive.</a>
 </div>
 
 ## Start Here
 
 <div class="bam-grid">
-  <a class="bam-card" href="../installation">
+  <a class="bam-card" href="installation">
     <h3>Installation</h3>
     <p>Install the addon and confirm the panel loads in Blender.</p>
   </a>

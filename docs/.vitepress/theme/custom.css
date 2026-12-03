@@ -237,10 +237,15 @@
 
 .bam-feature-image,
 .bam-gallery img,
+.bam-media-card img,
 .bam-media-card video {
   display: block;
   width: 100%;
   border-radius: 8px;
+}
+
+.bam-media-card img {
+  height: auto;
 }
 
 .bam-addon-icon {

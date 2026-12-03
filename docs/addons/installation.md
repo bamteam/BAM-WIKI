@@ -8,7 +8,7 @@ Use this page for the common BAM addon installation flow. Install from the Blend
 
 - A Blender version supported by the addon you install.
 - BAM Automat: Blender 4.2 or newer, based on the current extension manifest.
-- BAM Decal IT: Blender 4.5 or newer.
+- BAM Decal IT: Blender 5.0 or newer for version 1.1.5. See [BAM Decal IT installation](./decal-it/installation).
 - Internet access for Blender Extensions Store installation, or a local addon archive for manual installation.
 - Permission to install Blender addons on your machine.
 
@@ -23,12 +23,9 @@ Official extension pages:
 
 1. Open Blender.
 2. Go to `Edit > Preferences > Get Extensions`.
-3. Search for `BAM`.
-4. Install the base BAM extension if it is not installed yet.
-5. Search for the BAM addon you want to install.
-6. Click `Install`.
-7. Enable the extension if Blender does not enable it automatically.
-8. Restart Blender if the BAM panel does not appear immediately.
+3. Search for the BAM addon you want to install.
+4. Click `Install`.
+5. Enable the extension if Blender does not enable it automatically.
 
 ## Method 2: Manual Add-on Install
 

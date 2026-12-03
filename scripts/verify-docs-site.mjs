@@ -169,7 +169,7 @@ if (existsSync(file('docs/addons/decal-it/index.md'))) {
   check('Decal IT overview has JS gallery slider', overview.includes('Gallery Slider') && overview.includes('<BamGallerySlider />'))
   check('Decal IT overview uses base-aware media paths', overview.includes("import { withBase } from 'vitepress'") && overview.includes('withBase('))
   check('Decal IT overview does not show stretched icon in hero', !overview.includes('bam-addon-icon'))
-  check('Decal IT highlights link to pages', overview.includes('bam-highlight-link') && overview.includes('href="features"') && overview.includes('href="quick-start"') && overview.includes('href="../installation"'))
+  check('Decal IT highlights link to pages', overview.includes('bam-highlight-link') && overview.includes('href="features"') && overview.includes('href="quick-start"') && overview.includes('href="installation"'))
 }
 
 if (existsSync(file('docs/addons/automat/index.md'))) {
@@ -223,7 +223,7 @@ if (existsSync(file('docs/.vitepress/theme/components/BamGallerySlider.vue'))) {
 if (existsSync(file('docs/addons/decal-it/installation.md'))) {
   const installation = read('docs/addons/decal-it/installation.md')
   check('installation documents Blender Extensions Store method', installation.includes('Method 1: Blender Extensions Store') && installation.includes('Get Extensions'))
-  check('installation links Blender Extensions pages', installation.includes('https://extensions.blender.org/add-ons/bam/') && installation.includes('https://extensions.blender.org/add-ons/bam-decalit/'))
+  check('Decal IT installation links the extension and its version history', installation.includes('https://extensions.blender.org/add-ons/bam-decalit/') && installation.includes('https://extensions.blender.org/add-ons/bam-decalit/versions/'))
   check('installation documents manual add-on method', installation.includes('Method 2: Manual Add-on Install') && installation.includes('Edit > Preferences > Add-ons'))
 }
 
@@ -231,23 +231,29 @@ if (existsSync(file('docs/addons/installation.md'))) {
   const installation = read('docs/addons/installation.md')
   check('shared installation page has All Addons section', installation.includes('## All Addons'))
   check('shared installation page links Blender Extensions pages', installation.includes('https://extensions.blender.org/add-ons/bam/') && installation.includes('https://extensions.blender.org/add-ons/bam-decalit/'))
-  check('shared installation page has addon-specific Blender versions', installation.includes('BAM Automat: Blender 4.2 or newer') && installation.includes('BAM Decal IT: Blender 4.5 or newer'))
+  check('shared installation page has addon-specific Blender versions', installation.includes('BAM Automat: Blender 4.2 or newer') && installation.includes('BAM Decal IT: Blender 5.0 or newer'))
 }
 
 if (existsSync(file('docs/addons/decal-it/quick-start.md'))) {
   const quickStart = read('docs/addons/decal-it/quick-start.md')
-  check('quick start starts with Decal Creation video', quickStart.indexOf('decal-creation.mp4') > -1 && quickStart.indexOf('decal-creation.mp4') < quickStart.indexOf('placement.mp4'))
-  check('quick start videos do not use poster placeholders', !quickStart.includes(':poster='))
+  check('quick start shows the 1.1.5 drag-and-drop demo', quickStart.includes("withBase('/images/decal-it/1.1.5/01-drag-and-drop.gif')"))
+  check('quick start links to earlier demos', quickStart.includes('./features#earlier-demos'))
 }
 
 if (existsSync(file('docs/addons/decal-it/features.md'))) {
   const features = read('docs/addons/decal-it/features.md')
-  check('Decal IT features include MP4 demos', features.includes('/videos/decal-it/placement.mp4') && features.includes('/videos/decal-it/decal-carve.mp4'))
-  check('Decal IT features avoid GIF embeds', !features.includes('.gif'))
-  check('Projection videos sit under their mode sections', features.indexOf('topology.mp4') > features.indexOf('### Target Topology') && features.indexOf('topology.mp4') < features.indexOf('### Volume Mode') && features.indexOf('decal-volume.mp4') > features.indexOf('### Volume Mode') && features.indexOf('decal-volume.mp4') < features.indexOf('### Simple Mode'))
-  check('Only Decal Carve keeps a poster image', (features.match(/:poster=/g) || []).length === 1)
-  check('feature videos remove shared poster placeholders', !features.includes(":poster=\"withBase('/images/decal-it/gallery-1.jpg')\"") && !features.includes(":poster=\"withBase('/images/decal-it/gallery-2.jpg')\"") && !features.includes(":poster=\"withBase('/images/decal-it/featured.jpg')\""))
-  check('Decal Carve keeps poster image', features.includes("decal-carve.mp4") && features.includes(":poster=\"withBase('/images/decal-it/gallery-3.jpg')\""))
+  const [guide, archive = ''] = features.split('## Earlier Demos')
+  check('Decal IT features show the 1.1.5 examples inline', (guide.match(/<img .*\/1\.1\.5\/[^']+\.(gif|png)/g) || []).length === 11)
+  check('Decal IT archives the four earlier GIFs and six videos in closed details', (
+    (archive.match(/<details class="custom-block details">/g) || []).length === 6 &&
+    (archive.match(/<img .*_small\.gif/g) || []).length === 4 &&
+    (archive.match(/<source .*\.mp4/g) || []).length === 6
+  ))
+
+  const mediaDocs = features + read('docs/addons/decal-it/quick-start.md')
+  for (const [, path] of mediaDocs.matchAll(/:(?:src|poster)="withBase\('(\/(?:images|videos)\/decal-it\/[^']+)'\)"/g)) {
+    check(`Decal IT media exists: ${path}`, existsSync(file(`docs/public${decodeURIComponent(path)}`)))
+  }
 }
 
 if (existsSync(file('docs/addons/decal-it/changelog.md'))) {

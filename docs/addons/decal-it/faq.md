@@ -2,15 +2,15 @@
 
 ## What Blender version should I use?
 
-BAM Decal IT should work with Blender 4.5 or newer. It was developed and tested on Blender 5.0.
+BAM Decal IT 1.1.5 requires Blender 5.0 or newer. See [Installation](./installation) for setup and store version availability.
 
 ## Where is the addon located?
 
-Open `View3D Sidebar > [BAM] Decalit`.
+Press `N` in the 3D Viewport and open **[BAM] Decalit**.
 
 ## Which projection mode should I start with?
 
-Target Topology is the default mode and the best starting point for most surface placement. Volume Mode is for decals that need to keep raised mesh volume. Simple Mode uses the decal topology as-is and adds Subdiv for projection detail.
+Target Topology is the default mode and a good starting point for most surfaces. Volume Mode preserves raised shapes. Simple Mode projects the source mesh and can subdivide it to follow a curve. See the [projection examples](./features#projection-modes).
 
 ## How do I report a bug?
 

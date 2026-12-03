@@ -4,45 +4,26 @@
 import { withBase } from 'vitepress'
 </script>
 
-This workflow places a reusable decal on a target mesh and applies it from the viewport.
-
-<figure class="bam-media-card">
-  <video controls muted loop playsinline preload="metadata">
-    <source :src="withBase('/videos/decal-it/decal-creation.mp4')" type="video/mp4">
-  </video>
-  <figcaption>Create a reusable decal entry before placing it on the target surface.</figcaption>
-</figure>
+This guide uses **BAM Decal IT 1.1.5**. See [Installation](./installation) for the required Blender version and setup.
 
 ## Basic Workflow
 
-1. Open a Blender scene with a target mesh.
-2. Open `View3D Sidebar > [BAM] Decalit`.
-3. Choose a decal from the Decal Library.
-4. Click `Decal IT` to start interactive placement.
-5. Hover the target surface and position the decal.
-6. Adjust width, height, depth, offset, trim, and triangulation as needed.
-7. Press `Enter` or use the viewport apply button to finish.
+1. In Blender Object Mode, open the 3D Viewport sidebar with `N` and select **[BAM] Decalit**.
+2. Choose an entry in **Decal Library**. If the library is empty, select a mesh to use as the decal and click **Add Decal to Library**.
+3. Drag the entry from the library onto your target mesh. Releasing it opens the placement controls at the drop point.
+4. Adjust it with `G` to move, `S` to scale, or `R` to rotate. Left-click to confirm each transform.
+5. Press `Enter` or click **Apply** in the bottom overlay to finish.
 
 <figure class="bam-media-card">
-  <video controls muted loop playsinline preload="metadata">
-    <source :src="withBase('/videos/decal-it/placement.mp4')" type="video/mp4">
-  </video>
-  <figcaption>Place the decal, tune it in the viewport, then apply the result.</figcaption>
+  <a :href="withBase('/images/decal-it/1.1.5/01-drag-and-drop.gif')">
+    <img :src="withBase('/images/decal-it/1.1.5/01-drag-and-drop.gif')" alt="Dragging decals from the library onto Suzanne and adjusting each one before applying it" width="1456" height="1002" loading="lazy" decoding="async">
+  </a>
 </figure>
 
-## Viewport Controls
+## Edit a Placed Decal
 
-| Control | Result |
-| --- | --- |
-| Width / Height | Changes decal size. |
-| Depth | Controls projection depth. |
-| Offset | Moves the decal away from the target surface. |
-| Subdivide | Adds projection detail for curved surfaces. |
-| Guides | Shows placement guides. |
-| Decals Trim | Enables trim behavior during placement. |
-| Triangulation | Converts the projected result for stable mesh output. |
-| Fast Preview | Keeps preview interaction responsive. |
+Select the decal in Object Mode and click **Decal IT / Edit**. If the projection falls short, increase **Depth** in **Decal Properties**. For overlapping decals, use [Auto Offset](./features#auto-offset) to control the stacking order.
 
-::: warning
-Test the workflow on a copy of production assets when changing topology, trim, or projection settings.
-:::
+See [Projection Modes](./features#projection-modes) to choose between Target Topology, Simple, and Volume, or open the [interface overview](./features#interface-overview) for a tour of the sidebar.
+
+[Earlier placement and library demos](./features#earlier-demos)
