@@ -26,4 +26,6 @@ Select the decal in Object Mode and click **Decal IT / Edit**. If the projection
 
 See [Projection Modes](./features#projection-modes) to choose between Target Topology, Simple, and Volume, or open the [interface overview](./features#interface-overview) for a tour of the sidebar.
 
+To make decals from a textured atlas, follow the [Decal Maker workflow](./features#decal-maker).
+
 [Earlier placement and library demos](./features#earlier-demos)

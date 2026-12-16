@@ -30,6 +30,54 @@ Use the library toolbar to switch between thumbnails and **List View**. **Search
 
 In Blender Object Mode, select the mesh objects you want to reuse and click **Add Decal to Library**. Choose the resulting entry to place it. Use the collection selector to switch between the scene library and saved decal presets. Click **+** beside the selector to save a reusable collection.
 
+## Decal Maker
+
+Decal Maker turns the visible parts of a textured atlas plane into individual mesh decals. The recordings below use a development build of BAM Decal IT.
+
+### 1. Prepare the Atlas
+
+In Object Mode, select the textured atlas plane and click **Decal Maker** in the sidebar. In **Decal Preparation**, adjust **Mesh Detail** to simplify or refine the outlines and **Speck Filter** to remove small unwanted fragments.
+
+<figure class="bam-media-card">
+  <a :href="withBase('/images/decal-it/decal-maker/01-prepare-damaged-stickers.gif')">
+    <img :src="withBase('/images/decal-it/decal-maker/01-prepare-damaged-stickers.gif')" alt="Damaged Stickers atlas in Decal Maker as Mesh Detail and Speck Filter are adjusted" width="1740" height="1012" loading="lazy" decoding="async">
+  </a>
+  <figcaption>The Damaged Stickers example lowers Mesh Detail to −3.43 and sets Speck Filter to 0.12 to remove a small fragment.</figcaption>
+</figure>
+
+### 2. Edit Groups and Cut
+
+If the automatic groups need changes, click **Edit Groups** in the viewport toolbar. Drag a selection box around the pieces, use <kbd>Ctrl</kbd> + click to remove any unwanted piece from the selection, then click **New Group**. To split a group, click **Cut**, place points across the connection, and press <kbd>Enter</kbd>.
+
+<figure class="bam-media-card">
+  <a :href="withBase('/images/decal-it/decal-maker/04-edit-garbage-pile-groups.gif')">
+    <img :src="withBase('/images/decal-it/decal-maker/04-edit-garbage-pile-groups.gif')" alt="Six groups on the Garbage Pile atlas are combined and a small piece is cut from group 19" width="1740" height="1012" loading="lazy" decoding="async">
+  </a>
+  <figcaption>With Mesh Detail set to −5.00, six pieces become one group and Cut separates the small fragment attached to group 19.</figcaption>
+</figure>
+
+### 3. Create Mesh Decals
+
+Open the menu beside **Create Decals** and choose **Create & Add to Selected Library** to generate the meshes and add them to the active library.
+
+<figure class="bam-media-card">
+  <a :href="withBase('/images/decal-it/decal-maker/02-create-damaged-stickers-meshes.gif')">
+    <img :src="withBase('/images/decal-it/decal-maker/02-create-damaged-stickers-meshes.gif')" alt="Twelve Damaged Stickers decals appear in the library and are selected individually in the viewport" width="1740" height="1012" loading="lazy" decoding="async">
+  </a>
+  <figcaption>Damaged Stickers creates 12 separate meshes with their own pivots. The perspective view shows the generated wireframe.</figcaption>
+</figure>
+
+### 4. Place Decals in Batches
+
+In **Decal Library**, use <kbd>Ctrl</kbd> + click to pick individual entries or <kbd>Shift</kbd> + click to select a range. Drag the selection onto the target mesh. While dragging, scroll to scale or hold <kbd>Ctrl</kbd> and scroll to rotate.
+
+<figure class="bam-media-card">
+  <a :href="withBase('/images/decal-it/decal-maker/03-place-garbage-pile-decals.gif')">
+    <img :src="withBase('/images/decal-it/decal-maker/03-place-garbage-pile-decals.gif')" alt="Three individual Garbage Pile decals and a range of eight decals are dragged onto terrain in two drops" width="1740" height="1012" loading="lazy" decoding="async">
+  </a>
+  <figcaption>Three Garbage Pile decals are picked individually for the first drop. A range of eight goes onto the terrain in the second drop.</figcaption>
+</figure>
+
 ## Interactive Placement
 
 [Drag a decal from the library onto a mesh](./quick-start#basic-workflow) to position it directly on the surface. For button-based placement, select a library entry, click **Decal IT / Edit**, and click the target surface to lock the decal there. To reopen a placed decal, select it in Object Mode and click **Decal IT / Edit**. Press `Enter` or click **Apply** when you finish editing.
