@@ -4,7 +4,9 @@
 import { withBase } from 'vitepress'
 </script>
 
-This guide uses **BAM Decal IT 1.1.5**. See [Installation](./installation) for the required Blender version and setup.
+This guide covers **BAM Decal IT 1.2.0**. See [Installation](./installation) for setup.
+
+Start with a mesh you want to use as a decal. The [Logos collection and other demo assets](./faq#are-the-demo-assets-included) shown in the GIFs are not included in the ZIP.
 
 ## Basic Workflow
 

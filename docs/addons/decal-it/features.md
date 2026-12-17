@@ -4,7 +4,9 @@
 import { withBase } from 'vitepress'
 </script>
 
-These examples use **BAM Decal IT 1.1.5**. For your first placement, follow the [Quick Start](./quick-start#basic-workflow).
+This guide covers **BAM Decal IT 1.2.0**. Some GIFs show the 1.1.5 interface. For your first placement, follow the [Quick Start](./quick-start#basic-workflow).
+
+The [example libraries, logos, and source artwork](./faq#are-the-demo-assets-included) in these recordings are not included with the add-on.
 
 ## Interface Overview
 
@@ -32,7 +34,7 @@ In Blender Object Mode, select the mesh objects you want to reuse and click **Ad
 
 ## Decal Maker
 
-Decal Maker turns the visible parts of a textured atlas plane into individual mesh decals. The recordings below use a development build of BAM Decal IT.
+Decal Maker turns the visible parts of a textured atlas plane into individual mesh decals. The examples use **Damaged Stickers** and **Garbage Pile**. To follow along, use your own atlas with an opacity mask.
 
 ### 1. Prepare the Atlas
 

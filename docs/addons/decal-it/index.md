@@ -14,11 +14,13 @@ import { withBase } from 'vitepress'
   <img class="bam-feature-image" :src="withBase('/images/decal-it/featured.jpg')" alt="BAM Decal IT featured preview">
 </div>
 
-The guide covers **version 1.1.5**. See the [interface overview](./features#interface-overview) to find the library, editing controls, and viewport shortcuts.
+The guide covers [version 1.2.0](./changelog). See the [interface overview](./features#interface-overview) to find the library, editing controls, and viewport shortcuts.
 
 ## Gallery Slider
 
 <BamGallerySlider />
+
+The gallery shows example projects. [Demo decals and source files](./faq#are-the-demo-assets-included) are separate from the add-on.
 
 ## Highlights
 

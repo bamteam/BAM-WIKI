@@ -2,7 +2,15 @@
 
 ## What Blender version should I use?
 
-BAM Decal IT 1.1.5 requires Blender 5.0 or newer. See [Installation](./installation) for setup and store version availability.
+BAM Decal IT 1.2.0 requires Blender 5.0 or newer. See [Installation](./installation) for setup and store version availability.
+
+## Are the demo assets included?
+
+No. The GIFs and videos show example projects. The add-on ZIP does not include the **Logos** collection, the **Damaged Stickers** or **Garbage Pile** atlases, the terrain model, or the demo recordings. Third-party logos and trademarks belong to their respective owners. Their appearance in the demos does not imply endorsement.
+
+The ZIP includes the add-on, its interface icons, and a small scene that Blender uses to render library thumbnails. The CC0 notice in `resources/LICENSE.txt` covers the bundled visual assets only.
+
+To follow along, select a mesh in Object Mode and click **Add Decal to Library**, or use [Decal Maker](./features#decal-maker) with a textured plane. Choose artwork you own or have permission to use.
 
 ## Where is the addon located?
 

@@ -9,6 +9,8 @@ import DecalItReleaseSelect from '../../.vitepress/theme/components/DecalItRelea
 
 Changes since the [published 1.1.3 release](https://extensions.blender.org/add-ons/bam-decalit/versions/).
 
+The GIFs show [example projects](./faq#are-the-demo-assets-included). The ZIP does not include the recordings, logos, or sample decal libraries.
+
 ## Decal Maker
 
 - Turn a textured atlas plane into individual mesh decals. Decal Maker can read the opacity input from the material or use an image and channel you select under **Mask Source**.

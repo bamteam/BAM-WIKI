@@ -2,13 +2,13 @@
 
 ## Requirements
 
-- BAM Decal IT 1.1.5 requires Blender 5.0 or newer.
+- BAM Decal IT 1.2.0 requires Blender 5.0 or newer.
 - Internet access for Blender Extensions Store installation, or a BAM Decal IT addon archive for manual installation.
 - Permission to install Blender addons on your machine.
 
 ## Method 1: Blender Extensions Store
 
-The store lists its own available version. Check the [version history](https://extensions.blender.org/add-ons/bam-decalit/versions/) if you want to follow this guide with 1.1.5.
+Check the [version history](https://extensions.blender.org/add-ons/bam-decalit/versions/) to see which version is available in the store. Decal Maker requires 1.2.0 or later.
 
 1. Open Blender.
 2. Go to `Edit > Preferences > Get Extensions`.
@@ -17,7 +17,7 @@ The store lists its own available version. Check the [version history](https://e
 
 ## Method 2: Manual Add-on Install
 
-If you have the `BAM_Decalit-1.1.5.zip` extension archive, install it directly without extracting it.
+If you have the `BAM_Decalit-1.2.0.zip` extension archive, install it directly without extracting it.
 
 1. Open Blender.
 2. Go to `Edit > Preferences > Add-ons`.
@@ -31,4 +31,4 @@ In the 3D Viewport, press `N` and open **[BAM] Decalit**. The panel header displ
 
 ## First Check
 
-Confirm that **Decal Library** is visible, then follow the [Quick Start](./quick-start). If the panel is missing, check that the extension is enabled in Preferences.
+Confirm that **Decal Library** is visible. An empty library is normal on first use. The [demo collections](./faq#are-the-demo-assets-included) are not bundled with the add-on. Follow the [Quick Start](./quick-start) to add your first decal. If the panel is missing, check that the extension is enabled in Preferences.
