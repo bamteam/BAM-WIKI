@@ -58,11 +58,6 @@ select {
   color: var(--vp-c-text-1);
   font: inherit;
   cursor: pointer;
-  color-scheme: light;
-}
-
-:global(.dark) select {
-  color-scheme: dark;
 }
 
 select:hover {
