@@ -42,7 +42,7 @@ export default defineConfig({
             { text: 'Quick Start', link: '/addons/decal-it/quick-start' },
             { text: 'Features', link: '/addons/decal-it/features' },
             { text: 'FAQ', link: '/addons/decal-it/faq' },
-            { text: 'Changelog', link: '/addons/decal-it/changelog' },
+            { text: 'Changelog', link: '/addons/decal-it/changelog', activeMatch: '^/addons/decal-it/(?:changelog$|releases/)' },
             { text: 'Feedback', link: '/feedback' }
           ]
         },

@@ -258,7 +258,15 @@ if (existsSync(file('docs/addons/decal-it/features.md'))) {
 
 if (existsSync(file('docs/addons/decal-it/changelog.md'))) {
   const changelog = read('docs/addons/decal-it/changelog.md')
-  check('Decal IT changelog starts from release version 1.0.0', changelog.includes('## 1.0.0') && !changelog.includes('## 0.1.0'))
+  check('Decal IT changelog shows the latest release with its version selector', changelog.includes('<DecalItReleaseSelect version="1.2.0" />'))
+  for (const version of ['1.0.0', '1.1.5']) {
+    const path = `docs/addons/decal-it/releases/v${version.replaceAll('.', '-')}.md`
+    check(`Decal IT changelog preserves ${version} on a separate page`,
+      existsSync(file(path)) && read(path).includes(`<DecalItReleaseSelect version="${version}" />`))
+  }
+  for (const [, path] of changelog.matchAll(/:src="withBase\('(\/images\/decal-it\/[^']+)'\)"/g)) {
+    check(`Decal IT changelog media exists: ${path}`, existsSync(file(`docs/public${path}`)))
+  }
 }
 
 if (existsSync(file('docs/addons/decal-it/faq.md'))) {
