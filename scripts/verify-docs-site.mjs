@@ -236,14 +236,16 @@ if (existsSync(file('docs/addons/installation.md'))) {
 
 if (existsSync(file('docs/addons/decal-it/quick-start.md'))) {
   const quickStart = read('docs/addons/decal-it/quick-start.md')
-  check('quick start shows the 1.1.5 drag-and-drop demo', quickStart.includes("withBase('/images/decal-it/1.1.5/01-drag-and-drop.gif')"))
+  check('quick start shows the 1.2.0 drag-and-drop demo', quickStart.includes("withBase('/images/decal-it/1.2.0/01-drag-and-drop.gif')"))
   check('quick start links to earlier demos', quickStart.includes('./features#earlier-demos'))
 }
 
 if (existsSync(file('docs/addons/decal-it/features.md'))) {
   const features = read('docs/addons/decal-it/features.md')
   const [guide, archive = ''] = features.split('## Earlier Demos')
-  check('Decal IT features show the 1.1.5 examples inline', (guide.match(/<img .*\/1\.1\.5\/[^']+\.(gif|png)/g) || []).length === 11)
+  for (const demo of ['02-scale-and-rotate.gif', '03-target-topology.gif', '04-decal-carve.gif', '07-decal-list-type.gif']) {
+    check(`Features show the current ${demo}`, guide.includes(`/images/decal-it/1.2.0/${demo}`))
+  }
   check('Decal IT archives the four earlier GIFs and six videos in closed details', (
     (archive.match(/<details class="custom-block details">/g) || []).length === 6 &&
     (archive.match(/<img .*_small\.gif/g) || []).length === 4 &&

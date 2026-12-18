@@ -9,7 +9,7 @@ import DecalItReleaseSelect from '../../.vitepress/theme/components/DecalItRelea
 
 Changes since the [published 1.1.3 release](https://extensions.blender.org/add-ons/bam-decalit/versions/).
 
-The GIFs show [example projects](./faq#are-the-demo-assets-included). The ZIP does not include the recordings, logos, or sample decal libraries.
+The four BAM TEST Logos samples ship with this release. The GIFs also show [example scenes and libraries](./faq#are-the-demo-assets-included) prepared for the demonstrations.
 
 ## Decal Maker
 
@@ -50,8 +50,8 @@ The GIFs show [example projects](./faq#are-the-demo-assets-included). The ZIP do
 - Bake multiple selected decals in one action. Use the trash button beside the placement controls or press `Delete` with decals selected to open a confirmation and remove editable or baked decals together with their unused **DecalsData** helpers.
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/01-drag-and-drop.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/01-drag-and-drop.gif')" alt="Decals dragged onto Suzanne and adjusted in the viewport" width="1456" height="1002" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/01-drag-and-drop.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/01-drag-and-drop.gif')" alt="Decals dragged onto Suzanne and adjusted in the viewport" width="1456" height="1002" loading="lazy" decoding="async">
   </a>
   <figcaption>Drag a decal onto the mesh and edit it at the drop point.</figcaption>
 </figure>
@@ -64,22 +64,23 @@ The GIFs show [example projects](./faq#are-the-demo-assets-included). The ZIP do
 </figure>
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/02-scale-and-rotate.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/02-scale-and-rotate.gif')" alt="A decal resizing with S and rotating with R" width="1456" height="1002" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/02-scale-and-rotate.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/02-scale-and-rotate.gif')" alt="A decal resizing with S and rotating with R" width="1456" height="1002" loading="lazy" decoding="async">
   </a>
   <figcaption>Scale and rotate an existing decal with S and R.</figcaption>
 </figure>
 
 ## Library, previews, and sidebar
 
+- **BAM TEST Logos** includes **BAM-Decal-IT**, **BAM-Fold**, **BAM-Shift**, and **Like**. Their mesh proportions match the artwork, and drag-and-drop keeps those proportions. **BAM** and **USER** badges identify the source of each decal. Use **Show BAM Test Logos** in the add-on preferences to hide the sample collection.
 - Browse the resizable thumbnail grid or use the multi-column **List View**. Search by name, drag the scrollbar thumb or resize grip, and hover over a name to see its preview.
 - Choose **Dark Gray**, **Light Gray**, **Checkerboard**, or **Gray Gradient** per preview. Set a default for new decals in Preferences. **Preview Settings** now groups the render controls, and **Update Preview** refreshes the current item. Hold `Shift` to refresh all.
 - Preview jobs can reuse a Blender worker. Refreshes replace stale jobs and check rendered files before updating the library. Name collisions use readable suffixes, and renames keep object references and library records in sync.
 - The sidebar indents **Decal Properties**, **Surface**, and **Viewport** beneath their headers. Library controls have larger drag targets and context-sensitive cursors. The bottom editing toolbar provides **Carve**, **Guides**, projection switches, and **Apply**. The status bar shows Decal IT shortcuts with key and action icons.
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/07-decal-list-type.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/07-decal-list-type.gif')" alt="Library switching to List View and showing a hover preview" width="1590" height="966" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/07-decal-list-type.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/07-decal-list-type.gif')" alt="Library switching to List View and showing a hover preview" width="1590" height="966" loading="lazy" decoding="async">
   </a>
   <figcaption>Switch to List View, filter the library, and hover to see a thumbnail.</figcaption>
 </figure>
@@ -93,15 +94,15 @@ The GIFs show [example projects](./faq#are-the-demo-assets-included). The ZIP do
 - Minimum Blender version remains **5.0.0**. The new package was installed and checked against a scene and decal library saved by 1.1.3 on Blender 5.0.1, 5.1.2, 5.2.3 LTS, and 5.3.0.
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/03-target-topology.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/03-target-topology.gif')" alt="A projected decal follows a stepped mesh" width="1456" height="966" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/03-target-topology.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/03-target-topology.gif')" alt="A projected decal follows a stepped mesh" width="1456" height="966" loading="lazy" decoding="async">
   </a>
   <figcaption>Follow a change in surface angle with Target Topology.</figcaption>
 </figure>
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/04-decal-carve.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/04-decal-carve.gif')" alt="A section of a decal is carved out and one letter is restored" width="1456" height="1002" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/04-decal-carve.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/04-decal-carve.gif')" alt="A section of a decal is carved out and one chevron is restored" width="1456" height="1002" loading="lazy" decoding="async">
   </a>
   <figcaption>Remove part of a projected decal with Carve and restore part of the cut.</figcaption>
 </figure>

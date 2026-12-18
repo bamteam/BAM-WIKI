@@ -6,9 +6,9 @@ BAM Decal IT 1.2.0 requires Blender 5.0 or newer. See [Installation](./installat
 
 ## Are the demo assets included?
 
-No. The GIFs and videos show example projects. The add-on ZIP does not include the **Logos** collection, the **Damaged Stickers** or **Garbage Pile** atlases, the terrain model, or the demo recordings. Third-party logos and trademarks belong to their respective owners. Their appearance in the demos does not imply endorsement.
+The ZIP includes **BAM TEST Logos** with four sample decals, **BAM-Decal-IT**, **BAM-Fold**, **BAM-Shift**, and **Like**. It also includes the interface icons and the scene used to render library thumbnails.
 
-The ZIP includes the add-on, its interface icons, and a small scene that Blender uses to render library thumbnails. The CC0 notice in `resources/LICENSE.txt` covers the bundled visual assets only.
+The **Damaged Stickers** and **Garbage Pile** atlases, the terrain, the other demo libraries, and the recordings are separate. Third-party trademarks in archived demos belong to their respective owners.
 
 To follow along, select a mesh in Object Mode and click **Add Decal to Library**, or use [Decal Maker](./features#decal-maker) with a textured plane. Choose artwork you own or have permission to use.
 

@@ -20,7 +20,7 @@ The guide covers [version 1.2.0](./changelog). See the [interface overview](./fe
 
 <BamGallerySlider />
 
-The gallery shows example projects. [Demo decals and source files](./faq#are-the-demo-assets-included) are separate from the add-on.
+The gallery shows example projects. See [which samples ship with the add-on](./faq#are-the-demo-assets-included).
 
 ## Highlights
 

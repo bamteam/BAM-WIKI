@@ -6,7 +6,7 @@ import { withBase } from 'vitepress'
 
 This guide covers **BAM Decal IT 1.2.0**. Some GIFs show the 1.1.5 interface. For your first placement, follow the [Quick Start](./quick-start#basic-workflow).
 
-The [example libraries, logos, and source artwork](./faq#are-the-demo-assets-included) in these recordings are not included with the add-on.
+The bundled **BAM TEST Logos** collection is available for practice. The [other demo assets](./faq#are-the-demo-assets-included) are separate.
 
 ## Interface Overview
 
@@ -20,11 +20,13 @@ Press `N` in the 3D Viewport and open **[BAM] Decalit**. The upper panel contain
 
 ## Decal Library
 
+The **BAM** badge marks the four built-in samples in **BAM TEST Logos**. The **USER** badge marks decals from your scene and your own libraries. Use **Show BAM Test Logos** in the add-on preferences to hide the sample collection.
+
 Use the library toolbar to switch between thumbnails and **List View**. **Search Decals** filters the current collection by name. In List View, hover an entry to see its thumbnail. To fit more cards on screen, adjust **Thumbnail Size**, widen the sidebar, or drag the handle beneath the library to change its height.
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/07-decal-list-type.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/07-decal-list-type.gif')" alt="Switching from thumbnail grid to List View, filtering by name, and hovering for a preview" width="1590" height="966" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/07-decal-list-type.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/07-decal-list-type.gif')" alt="Switching from thumbnail grid to List View, filtering by name, and hovering for a preview" width="1590" height="966" loading="lazy" decoding="async">
   </a>
 </figure>
 
@@ -109,8 +111,8 @@ In a placement or edit session, use `Shift` + left-click to set the first point 
 Press `S` to scale or `R` to rotate a locked decal, then left-click to confirm the transform. You can also use the resize handles and rotation arcs. For numeric adjustments, set **Width**, **Height**, **Depth**, and **Offset** under **Decal Properties**. **Depth** controls how far the projection reaches. **Offset** controls the gap from the surface.
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/02-scale-and-rotate.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/02-scale-and-rotate.gif')" alt="Scaling and rotating an existing decal in Decal IT edit mode" width="1456" height="1002" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/02-scale-and-rotate.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/02-scale-and-rotate.gif')" alt="Scaling and rotating an existing decal in Decal IT edit mode" width="1456" height="1002" loading="lazy" decoding="async">
   </a>
 </figure>
 
@@ -133,8 +135,8 @@ Use the menu next to **Decal IT / Edit** to choose the projection mode before pl
 The default **Decal IT** mode uses the target mesh's topology for the projected decal. Start here for curved surfaces and details that cross a change in surface angle. If part of the decal disappears over an edge, adjust **Depth** until it reaches the intended surface. The example uses **38 cm** to reach across the step in this model.
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/03-target-topology.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/03-target-topology.gif')" alt="Target Topology projecting the 80LV decal across a stepped surface" width="1456" height="966" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/03-target-topology.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/03-target-topology.gif')" alt="Target Topology projecting the BAM-Shift decal across a stepped surface" width="1456" height="966" loading="lazy" decoding="async">
   </a>
 </figure>
 
@@ -165,8 +167,8 @@ Choose **Decal IT (Volume)** for raised geometry or details such as a peeling la
 3. To restore part of a cut, open **Carve** again, use `Ctrl` + left-click to draw the restore polygon, and press `Enter`.
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/04-decal-carve.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/04-decal-carve.gif')" alt="Cutting the LV out of a projected decal and restoring the V with a second polygon" width="1456" height="1002" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/04-decal-carve.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/04-decal-carve.gif')" alt="Cutting both chevrons out of BAM-Shift and restoring the outer chevron with a second polygon" width="1456" height="1002" loading="lazy" decoding="async">
   </a>
 </figure>
 

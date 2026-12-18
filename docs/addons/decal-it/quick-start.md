@@ -6,19 +6,19 @@ import { withBase } from 'vitepress'
 
 This guide covers **BAM Decal IT 1.2.0**. See [Installation](./installation) for setup.
 
-Start with a mesh you want to use as a decal. The [Logos collection and other demo assets](./faq#are-the-demo-assets-included) shown in the GIFs are not included in the ZIP.
+Choose **BAM TEST Logos** in the library picker to follow the placement demo, or start with your own mesh. [See which demo assets ship with the add-on.](./faq#are-the-demo-assets-included)
 
 ## Basic Workflow
 
 1. In Blender Object Mode, open the 3D Viewport sidebar with `N` and select **[BAM] Decalit**.
-2. Choose an entry in **Decal Library**. If the library is empty, select a mesh to use as the decal and click **Add Decal to Library**.
+2. Choose an entry in **Decal Library**. To add your own mesh, select the **Scene** or a user collection, select the mesh, and click **Add Decal to Library**.
 3. Drag the entry from the library onto your target mesh. Releasing it opens the placement controls at the drop point.
 4. Adjust it with `G` to move, `S` to scale, or `R` to rotate. Left-click to confirm each transform.
 5. Press `Enter` or click **Apply** in the bottom overlay to finish.
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/01-drag-and-drop.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/01-drag-and-drop.gif')" alt="Dragging decals from the library onto Suzanne and adjusting each one before applying it" width="1456" height="1002" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/01-drag-and-drop.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/01-drag-and-drop.gif')" alt="Dragging decals from the library onto Suzanne and adjusting each one before applying it" width="1456" height="1002" loading="lazy" decoding="async">
   </a>
 </figure>
 
