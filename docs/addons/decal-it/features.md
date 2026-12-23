@@ -101,8 +101,8 @@ Press `G` to move a locked decal. While moving, press `X` or `Y` to constrain it
 In a placement or edit session, use `Shift` + left-click to set the first point on the surface. Move the cursor to the second point and left-click to align the decal to the line between them. Enable **Viewport → Scale with Fast Align** to size the decal's width to the distance between those points.
 
 <figure class="bam-media-card">
-  <a :href="withBase('/images/decal-it/1.1.5/10-fast-align.gif')">
-    <img :src="withBase('/images/decal-it/1.1.5/10-fast-align.gif')" alt="Using two points to align and size a decal along Suzanne's brow" width="1456" height="1002" loading="lazy" decoding="async">
+  <a :href="withBase('/images/decal-it/1.2.0/10-fast-align.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/10-fast-align.gif')" alt="Aligning the BAM Decal IT logo to two points on Suzanne's brow and resizing it" width="1320" height="966" loading="lazy" decoding="async">
   </a>
 </figure>
 
