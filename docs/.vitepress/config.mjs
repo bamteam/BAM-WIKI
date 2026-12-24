@@ -1,7 +1,10 @@
 import { defineConfig } from 'vitepress'
+import { fileURLToPath } from 'node:url'
+import { buildFeatureSidebars } from './feature-sidebar.mjs'
 
 const repo = process.env.GITHUB_REPOSITORY?.split('/')[1]
 const isPagesBuild = process.env.GITHUB_ACTIONS === 'true'
+const featureSidebars = await buildFeatureSidebars(fileURLToPath(new URL('..', import.meta.url)))
 
 export default defineConfig({
   title: 'BAM Addons',
@@ -42,33 +45,40 @@ export default defineConfig({
       ] }
     ],
     sidebar: {
+      '/addons/decal-it/': [
+        {
+          text: 'Documentation',
+          items: [
+            { text: 'Overview', link: '/addons/decal-it/' },
+            { text: 'Installation', link: '/addons/decal-it/installation' },
+            { text: 'Quick Start', link: '/addons/decal-it/quick-start' },
+            { text: 'Features', link: '/addons/decal-it/features', collapsed: true, items: featureSidebars['decal-it'] },
+            { text: 'FAQ', link: '/addons/decal-it/faq' },
+            { text: 'Changelog', link: '/addons/decal-it/changelog' },
+            { text: 'Feedback', link: '/feedback?addon=decal-it' }
+          ]
+        }
+      ],
+      '/addons/automat/': [
+        {
+          text: 'Documentation',
+          items: [
+            { text: 'Overview', link: '/addons/automat/' },
+            { text: 'Installation', link: '/addons/automat/installation' },
+            { text: 'Quick Start', link: '/addons/automat/quick-start' },
+            { text: 'Features', link: '/addons/automat/features', collapsed: true, items: featureSidebars.automat },
+            { text: 'FAQ', link: '/addons/automat/faq' },
+            { text: 'Changelog', link: '/addons/automat/changelog' },
+            { text: 'Feedback', link: '/feedback?addon=automat' }
+          ]
+        }
+      ],
       '/addons/': [
         {
           text: 'All Addons',
           items: [
-            { text: 'Installation', link: '/addons/installation' }
-          ]
-        },
-        {
-          text: 'BAM Decal IT',
-          items: [
-            { text: 'Overview', link: '/addons/decal-it/' },
-            { text: 'Quick Start', link: '/addons/decal-it/quick-start' },
-            { text: 'Features', link: '/addons/decal-it/features' },
-            { text: 'FAQ', link: '/addons/decal-it/faq' },
-            { text: 'Changelog', link: '/addons/decal-it/changelog' },
-            { text: 'Feedback', link: '/feedback' }
-          ]
-        },
-        {
-          text: 'BAM Automat',
-          collapsed: true,
-          items: [
-            { text: 'Overview', link: '/addons/automat/' },
-            { text: 'Quick Start', link: '/addons/automat/quick-start' },
-            { text: 'Features', link: '/addons/automat/features' },
-            { text: 'FAQ', link: '/addons/automat/faq' },
-            { text: 'Changelog', link: '/addons/automat/changelog' },
+            { text: 'Addon Reference', link: '/addons/' },
+            { text: 'Installation', link: '/addons/installation' },
             { text: 'Feedback', link: '/feedback' }
           ]
         }

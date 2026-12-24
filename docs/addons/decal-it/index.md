@@ -52,7 +52,7 @@ The gallery shows example projects. See [which samples ship with the add-on](./f
     <h3>Features</h3>
     <p>Review projection modes, library tools, carving, and edit workflows.</p>
   </a>
-  <a class="bam-card" :href="withBase('/feedback')">
+  <a class="bam-card" :href="withBase('/feedback?addon=decal-it')">
     <h3>Feedback</h3>
     <p>Report bugs or request improvements through GitHub Issues.</p>
   </a>

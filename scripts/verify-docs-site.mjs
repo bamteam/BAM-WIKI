@@ -8,17 +8,20 @@ const requiredFiles = [
   'README.md',
   '.github/workflows/deploy.yml',
   'docs/.vitepress/config.mjs',
+  'docs/.vitepress/feature-sidebar.mjs',
   'docs/.vitepress/theme/index.js',
   'docs/.vitepress/theme/custom.css',
   'docs/.vitepress/theme/components/AddonSwitcher.vue',
   'docs/.vitepress/theme/components/AddonLinks.vue',
   'docs/.vitepress/theme/components/FeedbackForm.vue',
+  'docs/.vitepress/theme/feedback-addon.mjs',
   'docs/.vitepress/theme/components/BamGallerySlider.vue',
   'docs/index.md',
   'docs/feedback.md',
   'docs/addons/index.md',
   'docs/addons/installation.md',
   'docs/addons/automat/index.md',
+  'docs/addons/automat/installation.md',
   'docs/addons/automat/quick-start.md',
   'docs/addons/automat/features.md',
   'docs/addons/automat/faq.md',
@@ -112,6 +115,30 @@ if (existsSync(file('docs/.vitepress/config.mjs'))) {
   check('config uses BAM PNG logo', config.includes("logo: '/images/bam-logo.png'"))
 }
 
+if (existsSync(file('docs/.vitepress/config.mjs'))) {
+  const { default: siteConfig } = await import('../docs/.vitepress/config.mjs')
+  const sidebar = siteConfig.themeConfig.sidebar
+  const flatten = items => items.flatMap(item => [item, ...flatten(item.items ?? [])])
+  for (const addon of ['automat', 'decal-it']) {
+    const groups = sidebar[`/addons/${addon}/`]
+    const items = flatten(groups)
+    const other = addon === 'automat' ? 'decal-it' : 'automat'
+    check(`${addon} sidebar provides an addon-specific feedback link`, items.some(item => item.link === `/feedback?addon=${addon}`))
+    check(`${addon} sidebar only contains its own addon`, !items.some(item => item.link?.startsWith(`/addons/${other}/`)))
+    const features = items.find(item => item.link === `/addons/${addon}/features`)
+    const descendants = flatten(features?.items ?? [])
+    check(`${addon} Features is a collapsible link with real headings`, features?.collapsed === true && descendants.length >= 8 && descendants.every(item => item.link.startsWith(`/addons/${addon}/features#`)))
+    check(`${addon} feature anchors are unique`, new Set(descendants.map(item => item.link)).size === descendants.length)
+    if (addon === 'decal-it') {
+      const projection = features?.items?.find(item => item.link.endsWith('#projection-modes'))
+      const target = projection?.items?.find(item => item.link.endsWith('#target-topology'))
+      check('Decalit nested Mesh Decal UVs is under Target Topology and Projection Modes', target?.items?.some(item => item.link.endsWith('#mesh-decal-uvs')))
+      const maker = features?.items?.find(item => item.link.endsWith('#decal-maker'))
+      check('Decal Maker lists four workflow steps', maker?.items?.length === 4)
+    }
+  }
+}
+
 if (existsSync(file('docs/index.md'))) {
   const home = read('docs/index.md')
   check('home brands BAM Addons', home.includes('BAM Addons'))
@@ -133,18 +160,19 @@ if (existsSync(file('docs/index.md'))) {
 
 if (existsSync(file('docs/.vitepress/theme/index.js'))) {
   const theme = read('docs/.vitepress/theme/index.js')
+  check('theme notifies Feedback on same-page query changes', theme.includes('router.onAfterRouteChange =') && theme.includes("new Event('bam:routechange')"))
   check('theme registers gallery slider', theme.includes('BamGallerySlider') && theme.includes("app.component('BamGallerySlider'"))
   check('theme registers release links for contextual addon pages', theme.includes("app.component('AddonLinks'") && theme.includes("'doc-before'") && theme.includes('h(AddonLinks,'))
-  check('theme injects addon switcher beside title', theme.includes('AddonSwitcher') && theme.includes('nav-bar-title-after'))
+  check('theme injects addon switcher below the logo, outside the title link', theme.includes('AddonSwitcher') && theme.includes('sidebar-nav-before') && !theme.includes('nav-bar-title-after'))
 }
 
 if (existsSync(file('docs/.vitepress/theme/components/AddonSwitcher.vue'))) {
   const switcher = read('docs/.vitepress/theme/components/AddonSwitcher.vue')
-  check('addon switcher links documented addons', switcher.includes('/addons/decal-it/') && switcher.includes('/addons/automat/') && switcher.includes('BAM Automat'))
-  check('addon switcher does not close on mouse leave', !switcher.includes('@mouseleave'))
-  check('addon switcher stops title link click bubbling', switcher.includes('@click.prevent.stop') && switcher.includes('@mousedown.stop'))
-  check('addon switcher closes on outside click', switcher.includes("document.addEventListener('click'") && switcher.includes("document.removeEventListener('click'"))
-  check('addon switcher menu renders outside title link', switcher.includes('<Teleport to="body">') && switcher.includes('menuStyle'))
+  check('addon switcher links documented addons', switcher.includes('/addons/decal-it/') && switcher.includes('/addons/automat/'))
+  check('addon switcher uses separately labelled native select', switcher.includes('<label for="bam-addon-select">') && switcher.includes('<select id="bam-addon-select"') && switcher.includes('v-model="selectedAddon"'))
+  check('addon switcher follows current route', switcher.includes('page.value.relativePath') && switcher.includes('relativePath.startsWith') && switcher.includes('get: () => current.value'))
+  check('addon switcher uses base-aware navigation', switcher.includes('router.go(withBase(addon.href))'))
+
 }
 
 if (existsSync(file('README.md'))) {
@@ -169,7 +197,7 @@ if (existsSync(file('docs/.vitepress/theme/custom.css'))) {
   check('BAM cards suppress VitePress link underlines', css.includes('.vp-doc a.bam-card') && css.includes('text-decoration: none') && css.includes('text-decoration-line: none'))
   check('BAM cards suppress link underlines for nested content', css.includes('.vp-doc a.bam-card :is(h2, h3, p, span)') && css.includes('text-decoration: none'))
   check('BAM card badges have bottom spacing', css.includes('.bam-card .bam-badge') && css.includes('margin-bottom'))
-  check('addon switcher menu is viewport positioned', css.includes('.bam-addon-switcher-menu') && css.includes('position: fixed'))
+  check('sidebar add-on selector has a keyboard focus indicator and full-width tap target', css.includes('.bam-addon-switcher select:focus-visible') && css.includes('min-height: 44px') && css.includes('.bam-select-chevron'))
 }
 
 if (existsSync(file('docs/addons/decal-it/index.md'))) {
@@ -294,6 +322,12 @@ if (existsSync(file('docs/.vitepress/theme/components/FeedbackForm.vue'))) {
   const form = read('docs/.vitepress/theme/components/FeedbackForm.vue')
   check('feedback form targets GitHub issue creation', form.includes('issues/new') && form.includes('URLSearchParams'))
   check('feedback form includes addon choices', form.includes('BAM Decal IT') && form.includes('BAM Automat'))
+  check('feedback form defaults to General BAM Addons', form.includes("ref('General BAM Addons')") && form.indexOf('<option>General BAM Addons</option>') < form.indexOf('<option>BAM Decal IT</option>'))
+  check('feedback follows SPA query navigation', form.includes("window.addEventListener('bam:routechange', syncAddonFromUrl)") && form.includes("window.removeEventListener('bam:routechange', syncAddonFromUrl)"))
+  check('feedback dropdowns have visible dedicated chevrons', (form.match(/class="bam-select-chevron"/g) ?? []).length === 2)
+  const { resolveFeedbackAddon } = await import('../docs/.vitepress/theme/feedback-addon.mjs')
+  check('feedback URL selects correct add-on', resolveFeedbackAddon('?addon=automat') === 'BAM Automat' && resolveFeedbackAddon('?addon=decal-it') === 'BAM Decal IT' && resolveFeedbackAddon('?addon=decalit') === 'BAM Decal IT')
+  check('unknown and missing feedback parameters stay General', resolveFeedbackAddon('') === 'General BAM Addons' && resolveFeedbackAddon('?addon=unknown') === 'General BAM Addons' && resolveFeedbackAddon('?addon=automat&addon=decal-it') === 'General BAM Addons')
   check('feedback form opens computed issue URL directly', form.includes('@submit.prevent="openIssue"') && form.includes('window.open(issueUrl.value'))
   check('feedback form has requested submit label', form.includes('Send to GitHub Issue') && !form.includes('Open GitHub Issue'))
   check('feedback form has email fallback', form.includes('alexeyhrdesign@gmail.com') && form.includes('mailto:') && form.includes('Send Bug Report by Email'))

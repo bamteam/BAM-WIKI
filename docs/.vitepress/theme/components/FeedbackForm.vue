@@ -1,8 +1,27 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { useData } from 'vitepress'
+import { resolveFeedbackAddon } from '../feedback-addon.mjs'
 
 const supportEmail = 'alexeyhrdesign@gmail.com'
-const addon = ref('BAM Decal IT')
+const addon = ref('General BAM Addons')
+const { page } = useData()
+let lastSearch
+function syncAddonFromUrl() {
+  if (typeof window === 'undefined' || window.location.search === lastSearch) return
+  lastSearch = window.location.search
+  addon.value = resolveFeedbackAddon(lastSearch)
+}
+onMounted(() => {
+  syncAddonFromUrl()
+  window.addEventListener('popstate', syncAddonFromUrl)
+  window.addEventListener('bam:routechange', syncAddonFromUrl)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('popstate', syncAddonFromUrl)
+  window.removeEventListener('bam:routechange', syncAddonFromUrl)
+})
+watch(page, syncAddonFromUrl, { flush: 'post' })
 const issueType = ref('Bug')
 const title = ref('')
 const blenderVersion = ref('')
@@ -103,20 +122,26 @@ const emailUrl = computed(() => {
     <div class="bam-form-grid">
       <label>
         Addon
-        <select v-model="addon">
-          <option>BAM Decal IT</option>
-          <option>BAM Automat</option>
-          <option>General BAM Addons</option>
-        </select>
+        <span class="bam-select-wrap">
+          <select v-model="addon">
+            <option>General BAM Addons</option>
+            <option>BAM Decal IT</option>
+            <option>BAM Automat</option>
+          </select>
+          <svg class="bam-select-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+        </span>
       </label>
 
       <label>
         Report type
-        <select v-model="issueType">
-          <option>Bug</option>
-          <option>Feature Request</option>
-          <option>Documentation</option>
-        </select>
+        <span class="bam-select-wrap">
+          <select v-model="issueType">
+            <option>Bug</option>
+            <option>Feature Request</option>
+            <option>Documentation</option>
+          </select>
+          <svg class="bam-select-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+        </span>
       </label>
     </div>
 

@@ -299,72 +299,60 @@
 }
 
 .bam-addon-switcher {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  margin-left: 7px;
-}
-
-.bam-addon-switcher-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  color: var(--vp-c-text-2);
-  background: transparent;
-  cursor: pointer;
-}
-
-.bam-addon-switcher-button:hover,
-.bam-addon-switcher-button[aria-expanded='true'] {
-  border-color: var(--bam-accent-border);
-  color: var(--vp-c-brand-1);
-  background: var(--bam-accent-soft);
-}
-
-.bam-switcher-chevron {
-  width: 7px;
-  height: 7px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
-}
-
-.bam-addon-switcher-menu {
-  position: fixed;
-  z-index: 100;
   display: grid;
-  gap: 6px;
-  width: 220px;
+  gap: 7px;
+  padding: 17px 0 20px;
+  margin: 0 0 13px;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.bam-addon-switcher label {
+  color: var(--vp-c-text-2);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .025em;
+}
+
+.bam-select-wrap { position: relative; display: block; min-width: 0; }
+.bam-addon-switcher select {
+  width: 100%;
+  min-height: 44px;
+  appearance: none;
   border: 1px solid var(--bam-card-border);
   border-radius: 8px;
-  padding: 8px;
   background: var(--vp-c-bg);
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.22);
-}
-
-.bam-addon-switcher-item {
-  display: grid;
-  gap: 2px;
-  border-radius: 7px;
-  padding: 9px 10px;
   color: var(--vp-c-text-1);
-  text-decoration: none;
+  padding: 10px 32px 10px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  cursor: pointer;
 }
-
-.bam-addon-switcher-item:hover {
-  color: var(--vp-c-brand-1);
-  background: var(--bam-accent-soft);
-  text-decoration: none;
-}
-
-.bam-addon-switcher-item small {
+.bam-addon-switcher select:hover { border-color: var(--vp-c-brand-2); }
+.bam-addon-switcher select:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 3px; }
+.bam-select-chevron {
+  position: absolute;
+  top: 50%;
+  right: 11px;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
+  pointer-events: none;
   color: var(--vp-c-text-2);
-  font-size: 12px;
 }
+.dark .bam-addon-switcher select { color-scheme: dark; }
+
+/* Keep the nested features tree readable in the existing sidebar width. */
+.VPSidebar .VPSidebarItem.level-2 .text,
+.VPSidebar .VPSidebarItem.level-3 .text,
+.VPSidebar .VPSidebarItem.level-4 .text,
+.VPSidebar .VPSidebarItem.level-5 .text { font-size: 13px; line-height: 19px; padding: 6px 0; overflow-wrap: anywhere; }
+.VPSidebar .VPSidebarItem.level-1 > .items,
+.VPSidebar .VPSidebarItem.level-2 > .items,
+.VPSidebar .VPSidebarItem.level-3 > .items,
+.VPSidebar .VPSidebarItem.level-4 > .items { padding-left: 12px; }
+.VPSidebar .VPSidebarItem .caret:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: -2px; border-radius: 5px; }
 
 .bam-gallery {
   display: grid;
@@ -550,7 +538,7 @@
 
 .bam-form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -571,6 +559,15 @@
   background: var(--vp-c-bg);
   font: inherit;
 }
+
+.bam-feedback-form select {
+  appearance: none;
+  min-height: 44px;
+  width: 100%;
+  padding-right: 36px;
+  cursor: pointer;
+}
+.dark .bam-feedback-form select { color-scheme: dark; }
 
 .bam-feedback-form textarea {
   resize: vertical;

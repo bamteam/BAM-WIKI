@@ -32,7 +32,7 @@ import { withBase } from 'vitepress'
   <a class="bam-highlight-link" href="features#materialmanager">Manage scene materials with assign, replace, select, preview, cleanup, and duplicate tools.</a>
   <a class="bam-highlight-link" href="features#material-overlays">Use Materials Overlay and MatName Overlay for faster material browsing and inspection.</a>
   <a class="bam-highlight-link" href="features#matsasset-beta">Export selected materials to an asset-library file with the MatsAsset beta helper.</a>
-  <a class="bam-highlight-link" href="../installation">Install BAM from Blender Extensions or a local addon archive.</a>
+  <a class="bam-highlight-link" href="installation">Install BAM from Blender Extensions or a local addon archive.</a>
   <a class="bam-highlight-link" href="https://superhivemarket.com/products/bam-blenderautomat">Open the public Superhive listing.</a>
 </div>
 
@@ -46,7 +46,7 @@ import { withBase } from 'vitepress'
 ## Start Here
 
 <div class="bam-grid">
-  <a class="bam-card" href="../installation">
+  <a class="bam-card" href="installation">
     <h3>Installation</h3>
     <p>Install BAM and confirm the AutoMat and MaterialManager panels load in Blender.</p>
   </a>
@@ -66,7 +66,7 @@ import { withBase } from 'vitepress'
     <h3>Changelog</h3>
     <p>Track public BAM Automat release notes through the current wiki baseline.</p>
   </a>
-  <a class="bam-card" href="../../feedback">
+  <a class="bam-card" :href="withBase('/feedback?addon=automat')">
     <h3>Feedback</h3>
     <p>Report BAM Automat bugs or request documentation improvements.</p>
   </a>

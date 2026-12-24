@@ -1,112 +1,36 @@
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { withBase } from 'vitepress'
+import { computed } from 'vue'
+import { useData, useRouter, withBase } from 'vitepress'
 
-const isOpen = ref(false)
-const switcherEl = ref(null)
-const menuEl = ref(null)
-const menuStyle = ref({})
-
+const { page } = useData()
+const router = useRouter()
 const addons = [
-  {
-    name: 'BAM Decal IT',
-    href: '/addons/decal-it/',
-    status: 'Available'
-  },
-  {
-    name: 'BAM Automat',
-    href: '/addons/automat/',
-    status: 'Available'
-  }
+  { id: 'decal-it', name: 'BAM Decalit', href: '/addons/decal-it/' },
+  { id: 'automat', name: 'BAM AutoMat', href: '/addons/automat/' }
 ]
-
-function positionMenu() {
-  const rect = switcherEl.value?.getBoundingClientRect()
-  if (!rect) return
-
-  menuStyle.value = {
-    top: `${rect.bottom + 8}px`,
-    left: `${rect.left}px`
-  }
-}
-
-async function openMenu() {
-  isOpen.value = true
-  await nextTick()
-  positionMenu()
-}
-
-function toggleMenu(event) {
-  event?.preventDefault()
-  event?.stopPropagation()
-
-  if (isOpen.value) {
-    closeMenu()
-  } else {
-    openMenu()
-  }
-}
-
-function closeMenu() {
-  isOpen.value = false
-}
-
-function handleOutsideClick(event) {
-  const target = event.target
-  if (switcherEl.value?.contains(target) || menuEl.value?.contains(target)) return
-  closeMenu()
-}
-
-function handleEscape(event) {
-  if (event.key === 'Escape') closeMenu()
-}
-
-onMounted(() => {
-  document.addEventListener('click', handleOutsideClick)
-  document.addEventListener('keydown', handleEscape)
-  window.addEventListener('resize', closeMenu)
+const current = computed(() => {
+  const relativePath = page.value.relativePath
+  return addons.find(addon => relativePath.startsWith(`addons/${addon.id}/`))?.id ?? ''
 })
 
-onBeforeUnmount(() => {
-  document.removeEventListener('click', handleOutsideClick)
-  document.removeEventListener('keydown', handleEscape)
-  window.removeEventListener('resize', closeMenu)
+const selectedAddon = computed({
+  get: () => current.value,
+  set: value => {
+    const addon = addons.find(entry => entry.id === value)
+    if (addon && addon.id !== current.value) router.go(withBase(addon.href))
+  }
 })
 </script>
 
 <template>
-  <span ref="switcherEl" class="bam-addon-switcher" @click.prevent.stop @mousedown.stop>
-    <button
-      class="bam-addon-switcher-button"
-      type="button"
-      aria-label="Switch BAM addon documentation"
-      :aria-expanded="String(isOpen)"
-      @click.prevent.stop="toggleMenu"
-      @keydown.escape.prevent.stop="closeMenu"
-    >
-      <span class="bam-switcher-chevron" aria-hidden="true"></span>
-    </button>
-
-    <Teleport to="body">
-      <div
-        v-if="isOpen"
-        ref="menuEl"
-        class="bam-addon-switcher-menu"
-        :style="menuStyle"
-        @click.stop
-        @mousedown.stop
-      >
-        <a
-          v-for="addon in addons"
-          :key="addon.name"
-          class="bam-addon-switcher-item"
-          :href="withBase(addon.href)"
-          @click="closeMenu"
-        >
-          <span>{{ addon.name }}</span>
-          <small>{{ addon.status }}</small>
-        </a>
-      </div>
-    </Teleport>
-  </span>
+  <div class="bam-addon-switcher">
+    <label for="bam-addon-select">Add-on documentation</label>
+    <div class="bam-select-wrap">
+      <select id="bam-addon-select" v-model="selectedAddon">
+        <option value="" disabled>Select an add-on</option>
+        <option v-for="addon in addons" :key="addon.id" :value="addon.id">{{ addon.name }}</option>
+      </select>
+      <svg class="bam-select-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+    </div>
+  </div>
 </template>
