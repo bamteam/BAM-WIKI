@@ -140,6 +140,16 @@ The default **Decal IT** mode uses the target mesh's topology for the projected 
   </a>
 </figure>
 
+#### Mesh Decal UVs
+
+The color grid makes the UVs on the BAM-Fold decal visible. Watch the labeled cells follow Suzanne's forehead and brow as the decal moves and resizes.
+
+<figure class="bam-media-card">
+  <a :href="withBase('/images/decal-it/1.2.0/mesh-decal-uvs.gif')">
+    <img :src="withBase('/images/decal-it/1.2.0/mesh-decal-uvs.gif')" alt="Color checker showing BAM-Fold decal UVs as the decal moves and resizes on Suzanne" width="1176" height="844" loading="lazy" decoding="async">
+  </a>
+</figure>
+
 ### Simple Mode
 
 Choose **Decal IT (Simple)** to project the source decal's own mesh. If the decal needs more geometry to follow a curve, raise **Surface → Subdivide** while checking the result on the target.
