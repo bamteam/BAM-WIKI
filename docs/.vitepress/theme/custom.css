@@ -724,3 +724,33 @@
   }
 
 }
+
+/* Official download/source actions: one visual language across BAM docs. */
+.bam-release-links { display: grid; gap: 12px; margin: 18px 0 24px; min-width: 0; }
+.bam-release-catalog { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.bam-release { border: 1px solid var(--bam-card-border); border-radius: 8px; background: var(--vp-c-bg-soft); padding: 18px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.bam-release-compact { padding: 14px; gap: 10px; }
+.bam-release-info { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.bam-release-icon { border-radius: 8px; width: 48px; height: 48px; object-fit: cover; flex: none; }
+.vp-doc .bam-release-info h3 { margin: 0; font-size: 18px; line-height: 1.35; }
+.bam-release-title { color: var(--vp-c-text-1); font-weight: 700; }
+.bam-release-meta { color: var(--vp-c-text-2); font-size: 12px; line-height: 1.5; margin-top: 3px; }
+.vp-doc .bam-release-description { margin: 0; font-size: 14px; line-height: 1.55; color: var(--vp-c-text-2); flex: 1; }
+.bam-release-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.bam-release-button, .vp-doc a.bam-release-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; max-width: 100%; padding: 9px 13px; line-height: 1.35; border: 1px solid var(--bam-card-border); border-radius: 7px; background: var(--vp-c-bg); color: var(--vp-c-text-1); font-size: 13px; font-weight: 700; text-decoration: none; transition: background-color 140ms ease, border-color 140ms ease, transform 120ms cubic-bezier(.23,1,.32,1); }
+.bam-release-button svg { width: 16px; height: 16px; flex: none; }
+.bam-release-button .bam-release-external { width: 13px; height: 13px; flex: none; opacity: .72; }
+.bam-release-button.bam-release-primary, .vp-doc a.bam-release-primary { border-color: #f95a80; background: #f95a80; color: #21131a; }
+.bam-release-button.bam-release-docs, .vp-doc a.bam-release-docs { border-color: transparent; background: transparent; }
+.bam-release-button:focus-visible { outline: 2px solid var(--vp-c-brand-1); outline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) {
+  .bam-release-button:hover, .vp-doc a.bam-release-button:hover { text-decoration: none; border-color: var(--vp-c-brand-2); color: var(--vp-c-text-1); }
+  .bam-release-button.bam-release-primary:hover, .vp-doc a.bam-release-primary:hover { color: #21131a; background: #ff8aa6; border-color: #ff8aa6; }
+  .bam-release-button:active { transform: scale(.98); }
+}
+@media (max-width: 760px) { .bam-release-catalog { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .bam-release-actions { align-items: stretch; } .bam-release-button { flex: 1 1 100%; } }
+@media (prefers-reduced-motion: reduce) { .bam-release-button { transition: none; } .bam-release-button:active { transform: none; } }
+#get-bam-addons { scroll-margin-top: 78px; padding: 20px 0 0; }
+.vp-doc #get-bam-addons h2 { margin: 8px 0 0; padding-top: 0; border-top: 0; }
+.vp-doc #get-bam-addons p { margin: 8px 0; }

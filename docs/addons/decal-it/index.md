@@ -4,6 +4,8 @@
 import { withBase } from 'vitepress'
 </script>
 
+<AddonLinks addon="decal-it" />
+
 <span class="bam-badge bam-badge-active">Active addon</span>
 
 <div class="bam-addon-hero">

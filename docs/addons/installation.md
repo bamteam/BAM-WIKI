@@ -8,13 +8,15 @@ Use this page for the common BAM addon installation flow. Install from the Blend
 
 - A Blender version supported by the addon you install.
 - BAM Automat: Blender 4.2 or newer, based on the current extension manifest.
-- BAM Decal IT: Blender 5.0 or newer for version 1.1.5. See [BAM Decal IT installation](./decal-it/installation).
+- BAM Decal IT: Blender 5.0 or newer for version 1.2.0. See [BAM Decal IT installation](./decal-it/installation).
 - Internet access for Blender Extensions Store installation, or a local addon archive for manual installation.
 - Permission to install Blender addons on your machine.
 
 ## Method 1: Blender Extensions Store
 
 Use this method first for BAM addons distributed through Blender Extensions.
+
+<AddonLinks catalog />
 
 Official extension pages:
 

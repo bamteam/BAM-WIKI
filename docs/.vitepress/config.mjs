@@ -25,7 +25,17 @@ export default defineConfig({
       { text: 'BAM Decal IT', link: '/addons/decal-it/' },
       { text: 'BAM Automat', link: '/addons/automat/' },
       { text: 'Feedback', link: '/feedback' },
-      { text: 'GitHub', link: 'https://github.com/bamteam/BAM-WIKI' }
+      { text: 'Downloads & source', items: [
+        { text: 'Blender Extensions', items: [
+          { text: 'BAM AutoMat', link: 'https://extensions.blender.org/add-ons/bam/' },
+          { text: 'BAM Decalit', link: 'https://extensions.blender.org/add-ons/bam-decalit/' }
+        ] },
+        { text: 'GitHub', items: [
+          { text: 'AutoMat source', link: 'https://github.com/bamteam/BAM-WIKI/tree/main/addons/automat/BAM' },
+          { text: 'Decalit source', link: 'https://github.com/bamteam/BAM-WIKI/tree/main/addons/decalit' },
+          { text: 'BAM-WIKI repository', link: 'https://github.com/bamteam/BAM-WIKI' }
+        ] }
+      ] }
     ],
     sidebar: {
       '/addons/': [

@@ -11,6 +11,7 @@ const requiredFiles = [
   'docs/.vitepress/theme/index.js',
   'docs/.vitepress/theme/custom.css',
   'docs/.vitepress/theme/components/AddonSwitcher.vue',
+  'docs/.vitepress/theme/components/AddonLinks.vue',
   'docs/.vitepress/theme/components/FeedbackForm.vue',
   'docs/.vitepress/theme/components/BamGallerySlider.vue',
   'docs/index.md',
@@ -114,8 +115,14 @@ if (existsSync(file('docs/.vitepress/config.mjs'))) {
 if (existsSync(file('docs/index.md'))) {
   const home = read('docs/index.md')
   check('home brands BAM Addons', home.includes('BAM Addons'))
-  check('home links Decal IT docs', home.includes('addons/decal-it/'))
-  check('home links BAM Automat docs', home.includes('addons/automat/'))
+  const releaseLinks = read('docs/.vitepress/theme/components/AddonLinks.vue')
+  check('home links Decal IT docs', home.includes('<AddonLinks catalog />') && releaseLinks.includes("docs: '/addons/decal-it/'"))
+  check('home links BAM Automat docs', home.includes('<AddonLinks catalog />') && releaseLinks.includes("docs: '/addons/automat/'"))
+  check('home primary action targets official downloads', home.includes('link: /#get-bam-addons') && home.includes('id="get-bam-addons"'))
+  check('AutoMat buttons link to official listing and published source', releaseLinks.includes('https://extensions.blender.org/add-ons/bam/') && releaseLinks.includes('https://github.com/bamteam/BAM-WIKI/tree/main/addons/automat/BAM'))
+  check('Decalit buttons link to official listing and published source', releaseLinks.includes('https://extensions.blender.org/add-ons/bam-decalit/') && releaseLinks.includes('https://github.com/bamteam/BAM-WIKI/tree/main/addons/decalit'))
+  const versions = [read('addons/automat/BAM/blender_manifest.toml'), read('addons/decalit/blender_manifest.toml')].map(manifest => manifest.match(/^version = "([^"]+)"/m)?.[1])
+  check('download versions match published manifests', versions.every(version => version && releaseLinks.includes(`version: '${version}'`)))
   check('home uses BAM PNG hero logo', home.includes('src: /images/bam-logo.png'))
   check('home links feedback flow', home.includes('Report a Bug') && home.includes('Feedback & Bugs'))
   check('home uses controlled golden grid content', home.includes('bam-home-grid') && home.includes('bam-home-quick-links'))
@@ -127,6 +134,7 @@ if (existsSync(file('docs/index.md'))) {
 if (existsSync(file('docs/.vitepress/theme/index.js'))) {
   const theme = read('docs/.vitepress/theme/index.js')
   check('theme registers gallery slider', theme.includes('BamGallerySlider') && theme.includes("app.component('BamGallerySlider'"))
+  check('theme registers release links for contextual addon pages', theme.includes("app.component('AddonLinks'") && theme.includes("'doc-before'") && theme.includes('h(AddonLinks,'))
   check('theme injects addon switcher beside title', theme.includes('AddonSwitcher') && theme.includes('nav-bar-title-after'))
 }
 
