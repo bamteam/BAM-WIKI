@@ -2,39 +2,34 @@
 
 <script setup>
 import { withBase } from 'vitepress'
+import { decalItHighlights } from '../../.vitepress/theme/data/decalit-overview.mjs'
 </script>
 
 <AddonLinks addon="decal-it" />
 
-<span class="bam-badge bam-badge-active">Active addon</span>
-
-<div class="bam-addon-hero">
-  <div>
-    <p>BAM Decal IT is a fast mesh decal placement addon for Blender. It helps project mesh decals onto curved surfaces, adjust them directly in the viewport, and keep reusable decal libraries with rendered previews.</p>
-    <p>Use it for hard-surface panels, trims, symbols, labels, screws, vents, stylized marks, and mesh details that need to sit cleanly on top of another object.</p>
-  </div>
-  <img class="bam-feature-image" :src="withBase('/images/decal-it/featured.jpg')" alt="BAM Decal IT featured preview">
+<div class="bam-decalit-intro">
+  <p class="bam-decalit-lead">Create mesh decals from texture atlases, project them onto your models, and refine them directly in the Blender viewport.</p>
+  <p>Version 1.2.0 adds Decal Maker and batch placement to the decal library, projection, and interactive editing workflow. <a href="changelog">Release notes</a> &middot; <a href="features#interface-overview">Interface overview</a></p>
 </div>
 
-The guide covers [version 1.2.0](./changelog). See the [interface overview](./features#interface-overview) to find the library, editing controls, and viewport shortcuts.
 
-## Gallery Slider
+## See Decalit in action
 
 <BamGallerySlider />
 
-The gallery shows example projects. See [which samples ship with the add-on](./faq#are-the-demo-assets-included).
+Stills from the 1.2.0 release demos. Decal Maker and batch placement show an earlier development interface labeled v1.1.5. See [which samples ship with the add-on](./faq#are-the-demo-assets-included).
 
 ## Highlights
 
-<div class="bam-highlight-list bam-highlight-links">
-  <a class="bam-highlight-link" href="quick-start">Project mesh decals with viewport-focused placement controls.</a>
-  <a class="bam-highlight-link" href="features">Move, scale, rotate, flip, and align decals without leaving the 3D view.</a>
-  <a class="bam-highlight-link" href="features#resize-and-transform">Control width, height, projection depth, offset, subdivision, trim, and triangulation.</a>
-  <a class="bam-highlight-link" href="features#projection-modes">Switch between Target Topology, Simple, and Volume projection modes.</a>
-  <a class="bam-highlight-link" href="features#decal-library">Save reusable decal collections and browse them with preview thumbnails.</a>
-  <a class="bam-highlight-link" href="features#interactive-placement">Edit existing BAM decals with Decal IT EditMode.</a>
-  <a class="bam-highlight-link" href="features#decal-carve">Cut or restore decal regions with Decal Carve.</a>
-  <a class="bam-highlight-link" href="installation">Install BAM Decal IT from Blender Extensions or a local archive.</a>
+<div class="bam-decalit-highlights">
+  <a v-for="feature in decalItHighlights" :key="feature.image" class="bam-decalit-highlight" :href="withBase(feature.href)">
+    <img class="bam-decalit-preview" :src="withBase(feature.thumb)" :alt="feature.alt" :width="feature.thumbWidth" :height="feature.thumbHeight" loading="lazy" decoding="async">
+    <div class="bam-decalit-highlight-copy">
+      <h3>{{ feature.title }}</h3>
+      <p>{{ feature.caption }}</p>
+      <span class="bam-decalit-highlight-action">Explore feature <span aria-hidden="true">&rarr;</span></span>
+    </div>
+  </a>
 </div>
 
 ## Start Here

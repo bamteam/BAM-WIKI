@@ -16,6 +16,7 @@ const requiredFiles = [
   'docs/.vitepress/theme/components/FeedbackForm.vue',
   'docs/.vitepress/theme/feedback-addon.mjs',
   'docs/.vitepress/theme/components/BamGallerySlider.vue',
+  'docs/.vitepress/theme/data/decalit-overview.mjs',
   'docs/index.md',
   'docs/feedback.md',
   'docs/addons/index.md',
@@ -202,10 +203,20 @@ if (existsSync(file('docs/.vitepress/theme/custom.css'))) {
 
 if (existsSync(file('docs/addons/decal-it/index.md'))) {
   const overview = read('docs/addons/decal-it/index.md')
-  check('Decal IT overview has JS gallery slider', overview.includes('Gallery Slider') && overview.includes('<BamGallerySlider />'))
+  check('Decal IT overview has visual gallery', overview.includes('See Decalit in action') && overview.includes('<BamGallerySlider />'))
   check('Decal IT overview uses base-aware media paths', overview.includes("import { withBase } from 'vitepress'") && overview.includes('withBase('))
   check('Decal IT overview does not show stretched icon in hero', !overview.includes('bam-addon-icon'))
-  check('Decal IT highlights link to pages', overview.includes('bam-highlight-link') && overview.includes('href="features"') && overview.includes('href="quick-start"') && overview.includes('href="installation"'))
+  check('Decal IT visual highlights link to individual feature pages', overview.includes('v-for="feature in decalItHighlights"') && overview.includes('withBase(feature.href)') && overview.includes('withBase(feature.thumb)') && overview.includes('href="quick-start"') && overview.includes('href="installation"'))
+  const { decalItHighlights, decalItGallery } = await import('../docs/.vitepress/theme/data/decalit-overview.mjs')
+  const { default: config } = await import('../docs/.vitepress/config.mjs')
+  const flatten = items => items.flatMap(item => [item, ...flatten(item.items ?? [])])
+  const anchorLinks = new Set(flatten(config.themeConfig.sidebar['/addons/decal-it/']).map(item => item.link))
+  check('Decal IT overview covers eight distinct features and six gallery slides', decalItHighlights.length === 8 && decalItGallery.length === 6 && new Set(decalItHighlights.map(item => item.href)).size === 8)
+  check('Decal IT gallery and highlight data link to real current feature anchors', [...decalItHighlights, ...decalItGallery].every(item => anchorLinks.has(item.href)))
+  check('Decal Maker recordings disclose the earlier development UI', decalItHighlights.filter(item => item.source.includes('/decal-maker/')).every(item => item.recordingLabel?.includes('v1.1.5')) && overview.includes('earlier development interface labeled v1.1.5'))
+  check('Decal IT overview visual assets have approved demo provenance', decalItHighlights.every(item => (item.source.includes('/1.2.0/') || item.source.includes('/decal-maker/')) && existsSync(file('docs/public' + item.source)) && Number.isInteger(item.frame) && item.frame >= 0))
+  check('Decal IT overview loads lightweight WebP stills and thumbnails', decalItHighlights.every(item => [item.image, item.thumb].every(path => path.endsWith('.webp') && existsSync(file('docs/public' + path)) && readFileSync(file('docs/public' + path)).subarray(8,12).toString() === 'WEBP')))
+  check('Decal IT overview does not use legacy gallery JPEGs', !overview.includes('featured.jpg') && !overview.includes('gallery-1.jpg'))
 }
 
 if (existsSync(file('docs/addons/automat/index.md'))) {
@@ -252,7 +263,8 @@ if (existsSync(file('docs/.vitepress/theme/components/BamGallerySlider.vue'))) {
   const slider = read('docs/.vitepress/theme/components/BamGallerySlider.vue')
   check('gallery slider has interactive controls', slider.includes('currentSlide') && slider.includes('nextSlide') && slider.includes('previousSlide') && slider.includes('goToSlide'))
   check('gallery slider has accessible controls', slider.includes('aria-label') && slider.includes('aria-current'))
-  check('gallery slider overlays controls on slides', slider.indexOf('bam-slider-controls') > slider.indexOf('bam-slider-viewport') && slider.indexOf('bam-slider-controls') < slider.indexOf('bam-slider-panel') && slider.indexOf('bam-slider-dots') > slider.indexOf('bam-slider-viewport') && slider.indexOf('bam-slider-dots') < slider.indexOf('bam-slider-panel'))
+  check('gallery slider keeps controls outside the image and provides visual thumbnails', slider.indexOf('bam-slider-controls') > slider.indexOf('bam-slider-panel') && slider.includes('bam-slider-thumbs') && slider.includes('withBase(slide.thumb)') && slider.includes('aria-current'))
+  check('gallery carousel renders only the selected full-size image', slider.includes(':src="withBase(activeSlide.image)"') && slider.includes(':src="withBase(slide.thumb)"') && !slider.includes('gallery-1.jpg'))
   check('gallery slider uses arrow controls', slider.includes('bam-slider-arrow') && slider.includes('&lsaquo;') && slider.includes('&rsaquo;') && !slider.includes('>Prev<') && !slider.includes('>Next<'))
 }
 
