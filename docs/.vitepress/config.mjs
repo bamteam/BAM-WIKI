@@ -34,6 +34,10 @@ export default defineConfig({
           { text: 'AutoMat source', link: 'https://github.com/bamteam/BAM-WIKI/tree/main/addons/automat/BAM' },
           { text: 'Decalit source', link: 'https://github.com/bamteam/BAM-WIKI/tree/main/addons/decalit' },
           { text: 'BAM-WIKI repository', link: 'https://github.com/bamteam/BAM-WIKI' }
+        ] },
+        { text: 'Release history', items: [
+          { text: 'AutoMat releases', link: 'https://github.com/bamteam/BAM-WIKI/releases?q=AutoMat&expanded=true' },
+          { text: 'Decalit releases', link: 'https://github.com/bamteam/BAM-WIKI/releases?q=Decalit&expanded=true' }
         ] }
       ] }
     ],
