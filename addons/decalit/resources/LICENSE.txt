@@ -1,0 +1,23 @@
+Visual assets
+
+SPDX-License-Identifier: CC0-1.0
+
+AlexeyHRDesign dedicates the PNG icons in resources/icons/ and its
+subdirectories, the original scene setup in
+resources/preview/BAM_decalit_preview_scene.blend, and the four samples
+in resources/decals/BAM_TEST_Logos/ to the public domain under CC0 1.0
+Universal, to the extent permitted by law.
+
+BAM TEST Logos includes BAM-Decal-IT, BAM-Fold, BAM-Shift, and Like.
+This dedication covers their meshes, materials, packed artwork, and
+preview images.
+
+The scene includes Studio Small 03 (studio_small_03_1k.hdr) by Greg Zaal,
+published by Poly Haven under CC0 1.0 Universal.
+https://polyhaven.com/a/studio_small_03
+https://polyhaven.com/license
+
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The add-on's Python code remains licensed under GPL-3.0-or-later.

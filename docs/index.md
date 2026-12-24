@@ -36,6 +36,27 @@ hero:
   </section>
 
   <section class="bam-hero">
+    <p class="bam-eyebrow">Official downloads</p>
+    <h2>Get BAM on Blender Extensions</h2>
+    <p class="bam-muted">Install the latest approved releases directly from Blender's official extension platform.</p>
+  </section>
+
+  <div class="bam-grid bam-addon-grid">
+    <a class="bam-card bam-card-active" href="https://extensions.blender.org/add-ons/bam/">
+      <span class="bam-badge bam-badge-active">Blender Extensions</span>
+      <h3>Download BAM AutoMat</h3>
+      <p>Batch material creation and material management.</p>
+    </a>
+    <a class="bam-card bam-card-active" href="https://extensions.blender.org/add-ons/bam-decalit/">
+      <span class="bam-badge bam-badge-active">Blender Extensions</span>
+      <h3>Download BAM Decalit</h3>
+      <p>Texture atlas conversion, mesh decal placement and reusable libraries.</p>
+    </a>
+  </div>
+
+  <p><a href="https://github.com/bamteam/BAM-WIKI/tree/main/addons">Browse the published source snapshots on GitHub.</a></p>
+
+  <section class="bam-hero">
     <p class="bam-eyebrow">Addon hub</p>
     <h2>Available BAM addon documentation</h2>
     <p class="bam-muted">Reference pages for currently published BAM Blender tools.</p>

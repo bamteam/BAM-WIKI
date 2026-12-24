@@ -1,0 +1,31 @@
+schema_version = "1.0.0"
+
+id = "BAM_Decalit"
+type = "add-on"
+version = "1.2.0"
+name = "[BAM] Decalit"
+tagline = "Turn texture atlases into mesh decals and place them on models"
+maintainer = "AlexeyHRDesign <alexeyhrdesign@gmail.com>"
+website = "https://bamteam.github.io/BAM-WIKI/addons/decal-it/quick-start"
+
+tags = ["Material", "Mesh"]
+blender_version_min = "5.0.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+copyright = ["2025-2026 AlexeyHRDesign"]
+
+[permissions]
+files = "Load textures and open or save decal libraries with previews"
+
+[build]
+paths_exclude_pattern = [
+  "__pycache__/",
+  ".git",
+  "*.zip",
+  "*.pyc",
+  "*.blend[0-9]*",
+  "/resources/preview/Backup/",
+]

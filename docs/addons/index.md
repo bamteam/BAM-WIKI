@@ -2,6 +2,12 @@
 
 Public documentation for BAM Blender tools.
 
+## Official Blender Extensions
+
+- [Download BAM AutoMat](https://extensions.blender.org/add-ons/bam/)
+- [Download BAM Decalit](https://extensions.blender.org/add-ons/bam-decalit/)
+- [Browse the published source snapshots on GitHub](https://github.com/bamteam/BAM-WIKI/tree/main/addons)
+
 ## Addon Documentation
 
 <div class="bam-grid">

@@ -16,6 +16,7 @@ import { withBase } from 'vitepress'
 
 <div class="bam-callout">
   <p><strong>Current wiki baseline:</strong> BAM AutoMat v1.2.1</p>
+  <p><strong>Latest published release:</strong> <a href="https://extensions.blender.org/add-ons/bam/versions/">v1.3.1 on Blender Extensions</a></p>
   <p><strong>Blender:</strong> 4.2 or newer, based on the installed extension manifest.</p>
   <p><strong>License:</strong> GPL-3.0-or-later.</p>
 </div>
@@ -71,5 +72,6 @@ import { withBase } from 'vitepress'
 
 ## Official Sources
 
-- [BAM on Blender Extensions](https://extensions.blender.org/add-ons/bam/)
+- [Download BAM AutoMat on Blender Extensions](https://extensions.blender.org/add-ons/bam/)
+- [Browse the released source on GitHub](https://github.com/bamteam/BAM-WIKI/tree/main/addons/automat/BAM)
 - [BAM Blender AutoMat on Superhive](https://superhivemarket.com/products/bam-blenderautomat)

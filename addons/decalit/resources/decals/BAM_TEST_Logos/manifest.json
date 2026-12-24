@@ -1,0 +1,42 @@
+{
+  "collection": "BAM TEST Logos",
+  "version": 2,
+  "decals": [
+    {
+      "name": "BAM-Decal-IT",
+      "object_name": "BAM-Decal-IT",
+      "saved_path": "BAM_TEST_Logos.blend",
+      "decal_id": "3de54b0ab84c59a388ead276d2491b0d",
+      "preview_path": "previews/BAM-Decal-IT_3de54b0ab84c59a388ead276d2491b0d.png",
+      "preview_size": 512,
+      "preview_version": 14
+    },
+    {
+      "name": "BAM-Fold",
+      "object_name": "BAM-Fold",
+      "saved_path": "BAM_TEST_Logos.blend",
+      "decal_id": "c20705d1e0f452f8a0eb33ee12ad51bf",
+      "preview_path": "previews/BAM-Fold_c20705d1e0f452f8a0eb33ee12ad51bf.png",
+      "preview_size": 512,
+      "preview_version": 14
+    },
+    {
+      "name": "BAM-Shift",
+      "object_name": "BAM-Shift",
+      "saved_path": "BAM_TEST_Logos.blend",
+      "decal_id": "491f247359d754319a359a58729efb0e",
+      "preview_path": "previews/BAM-Shift_491f247359d754319a359a58729efb0e.png",
+      "preview_size": 512,
+      "preview_version": 14
+    },
+    {
+      "name": "Like",
+      "object_name": "Like",
+      "saved_path": "BAM_TEST_Logos.blend",
+      "decal_id": "e6de678659cf5690a41e409aca6f5175",
+      "preview_path": "previews/Like_e6de678659cf5690a41e409aca6f5175.png",
+      "preview_size": 512,
+      "preview_version": 14
+    }
+  ]
+}

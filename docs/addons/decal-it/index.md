@@ -55,3 +55,8 @@ The gallery shows example projects. See [which samples ship with the add-on](./f
     <p>Report bugs or request improvements through GitHub Issues.</p>
   </a>
 </div>
+
+## Official Sources
+
+- [Download BAM Decalit on Blender Extensions](https://extensions.blender.org/add-ons/bam-decalit/)
+- [Browse the released source on GitHub](https://github.com/bamteam/BAM-WIKI/tree/main/addons/decalit)
