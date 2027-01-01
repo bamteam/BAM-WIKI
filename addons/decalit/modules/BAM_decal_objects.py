@@ -465,6 +465,8 @@ def _decal_footprint_overlaps(decal, other):
 
 _HIDE_BACKS = "BAM Hide Backfaces"  # Shader input must survive Bake.
 _PENDING_BACKS = "bam_decalit_pending_backfaces"
+_BACK_SOURCE = "bam_decalit_backface_source"
+_DEPTH_SOURCE = "bam_decalit_depth_source"
 
 
 def _backface_shader(output):
@@ -504,15 +506,39 @@ def decal_hides_backfaces(decal):
     return True
 
 
-def _one_sided_material(material):
-    """Keep source graphs intact. A per-object attribute controls shared instances."""
+def _managed_backfaces(material):
     outputs = _surface_outputs(material)
-    if outputs and all((mix := _backface_shader(out)) and mix.inputs[0].links[0].from_node.get(_HIDE_BACKS)
-                       for out in outputs):
+    return bool(outputs) and all(
+        (mix := _backface_shader(out)) and mix.inputs[0].links[0].from_node.get(_HIDE_BACKS)
+        for out in outputs
+    )
+
+
+def _one_sided_material(material, created, fallback=None):
+    """Keep source graphs intact. A per-object attribute controls shared instances."""
+    if _managed_backfaces(material):
         return material
-    if material and material.node_tree and not outputs:
+    if material and material.node_tree and not _surface_outputs(material):
         return material
+    # ID references survive renaming and reopening. Never match by texture or name.
+    origin = material or fallback
+    if origin:
+        reusable = None
+        for existing in bpy.data.materials:
+            if (existing.library is None and existing.get(_BACK_SOURCE) == origin
+                    and _managed_backfaces(existing)):
+                if existing.get(_DEPTH_SOURCE) and existing.surface_render_method == "DITHERED":
+                    return existing
+                if reusable is None:
+                    reusable = existing
+        if reusable:
+            return reusable
     result = material.copy() if material else bpy.data.materials.new("Decal")
+    if _DEPTH_SOURCE in result:
+        del result[_DEPTH_SOURCE]
+    created.add(result)
+    if origin:
+        result[_BACK_SOURCE] = origin
     result.use_fake_user = False
     result.name = unique_decal_name(bpy.data.materials, f"{decal_name(result.name)}_Decal", owner=result)
     if not result.node_tree:
@@ -556,28 +582,34 @@ def _one_sided_material(material):
 
 def set_decal_backfaces(decals, hide):
     replacements = {}
+    created = set()
 
     def convert(material):
         if material not in replacements:
-            replacements[material] = _one_sided_material(material)
+            replacements[material] = _one_sided_material(material, created)
         return replacements[material]
 
     for decal in decals:
         if not decal.data.materials:
             if decal.data.users > 1 or not decal.data.is_editable:
                 decal.data = decal.data.copy()
-            decal.data.materials.append(convert(None))
+            source = bpy.data.objects.get(decal.get(PROP_SOURCE, ""))
+            decal.data.materials.append(_one_sided_material(None, created, source.data if source else None))
         decal[_HIDE_BACKS] = float(hide)
         decal.update_tag()
     _remap_decal_materials(decals, convert, include_empty=True)
+    return created
 
 
 def finish_decal_materials(scene, decals):
+    """Prepare pending instances once, before the first projected mesh is built."""
     pending = [obj for obj in decals if obj.get(_PENDING_BACKS)]
+    created = set()
     if pending and scene.bam_decalit_hide_new_backfaces:
-        set_decal_backfaces(pending, True)
+        created = set_decal_backfaces(pending, True)
     for obj in pending:
         del obj[_PENDING_BACKS]
+    return created
 
 
 
@@ -589,7 +621,13 @@ def _use_depth_sorted_decal_materials(decals):
         if material is None or material.surface_render_method != "BLENDED":
             return material
         if material not in replacements:
+            for existing in bpy.data.materials:
+                if (existing.library is None and existing.get(_DEPTH_SOURCE) == material
+                        and existing.surface_render_method == "DITHERED"):
+                    replacements[material] = existing
+                    return existing
             replacement = material.copy()
+            replacement[_DEPTH_SOURCE] = material
             replacement.name = unique_decal_name(
                 bpy.data.materials, f"{decal_name(material.name)}_DepthSorted", owner=replacement,
             )

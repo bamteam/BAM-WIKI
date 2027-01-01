@@ -460,6 +460,7 @@ class _BAMDecalitPlacementModalMixin:
     _sidebar_card_held = False
     _sidebar_batch = ()
     _batch_previews = None
+    _preview_materials = None
 
     @classmethod
     def poll(cls, _context):
@@ -495,6 +496,7 @@ class _BAMDecalitPlacementModalMixin:
             context.scene.bam_decalit_height,
         )
         self.preview = create_decal_instance(context, self.source, width, height)
+        self._preview_materials = None
         self._batch_previews = {sidebar_index: self.preview} if self._sidebar_batch else None
         self._batch_sizes = None
         self._batch_scale = 1.0
@@ -2347,6 +2349,8 @@ class _BAMDecalitPlacementModalMixin:
     def _sync_projection_for_target(self, context, obj, cage):
         if self.preview is None or obj is None:
             return
+        if self._preview_materials is None and self._delete_on_cancel:
+            self._preview_materials = finish_decal_materials(context.scene, [self.preview])
         self.preview[APPLIED_CAGE_PROP] = cage
         self.preview[PROP_TARGET] = obj.name
         if getattr(self, "_sidebar_decal_index", -1) < 0:
@@ -2554,6 +2558,8 @@ class _BAMDecalitPlacementModalMixin:
             if (scale - self._batch_fit_scale) * wheel_step <= 0:
                 return
             self._batch_scale = scale
+        if self._preview_materials is None:
+            self._preview_materials = finish_decal_materials(context.scene, previews.values())
         mode = interactive_realtime_projection_mode(self._projection_mode, self._interactive_fast_preview_enabled(context))
         subdivide = scene_subdivide_for_mode(context.scene, mode) if mode == PROJECTION_MODE_FAST else None
         for index, position, (width, height) in zip(self._sidebar_batch, positions, self._batch_sizes):
@@ -2744,6 +2750,13 @@ class _BAMDecalitPlacementModalMixin:
             if restore_existing and self._original_hide_select is not None:
                 self.preview.hide_select = self._original_hide_select
         cleanup_orphan_decal_data_helpers(context.scene)
+        for material in getattr(self, "_preview_materials", None) or ():
+            try:
+                if material.users == 0:
+                    bpy.data.materials.remove(material)
+            except ReferenceError:
+                pass
+        self._preview_materials = None
         self._batch_previews = None
         self._sidebar_batch = ()
         self.preview = None
