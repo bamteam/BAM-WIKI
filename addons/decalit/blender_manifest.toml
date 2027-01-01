@@ -2,7 +2,7 @@ schema_version = "1.0.0"
 
 id = "BAM_Decalit"
 type = "add-on"
-version = "1.2.0"
+version = "1.2.1"
 name = "[BAM] Decalit"
 tagline = "Turn texture atlases into mesh decals and place them on models"
 maintainer = "AlexeyHRDesign <alexeyhrdesign@gmail.com>"

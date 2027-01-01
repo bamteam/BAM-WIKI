@@ -13,7 +13,7 @@ MODIFIER_NAME = "BAM Decalit Projection"
 DATA_TRANSFER_MODIFIER_NAME = "BAM Decalit Normal Transfer"
 NORMAL_TRANSFER_NODE_MODIFIER_NAME = "BAM Decalit Normal Transfer (Geometry Nodes)"
 NORMAL_TRANSFER_NODE_GROUP_PREFIX = "BAM_Decalit_Normal_Transfer"
-NORMAL_TRANSFER_NODE_GROUP_VERSION = 1
+NORMAL_TRANSFER_NODE_GROUP_VERSION = 2
 NORMAL_TRANSFER_BACKEND_PROP = "bam_decalit_normal_transfer_backend"
 NORMAL_TRANSFER_BACKEND_MODIFIER = "MODIFIER"
 NORMAL_TRANSFER_BACKEND_GEOMETRY_NODES = "GEOMETRY_NODES"
@@ -980,7 +980,8 @@ def remove_normal_transfer_modifier(decal):
 
 def normal_transfer_node_group_name(mix_mode=None, vertex_group=""):
     suffix = "_VolumeMask" if str(vertex_group or "") else ""
-    return f"{NORMAL_TRANSFER_NODE_GROUP_PREFIX}_{normalize_normal_transfer_mix_mode(mix_mode).title()}{suffix}"
+    mode = normalize_normal_transfer_mix_mode(mix_mode).title()
+    return f"{NORMAL_TRANSFER_NODE_GROUP_PREFIX}_{mode}{suffix}_v{NORMAL_TRANSFER_NODE_GROUP_VERSION}"
 
 
 def _normal_transfer_custom_normal_output(nodes, links, sampled_normal, mix_mode):
@@ -1034,7 +1035,9 @@ def build_normal_transfer_node_group(mix_mode=None, vertex_group=""):
     set_normal = nodes.new("GeometryNodeSetMeshNormal")
     set_normal.location = (540.0, 80.0)
     set_normal.mode = "FREE"
-    set_normal.domain = "POINT"
+    # Cycles can fall back to flat triangle normals on flat-shaded decals
+    # when the custom vectors are stored only on points.
+    set_normal.domain = "CORNER"
 
     links.new(group_input.outputs[geometry_input.identifier], set_normal.inputs["Mesh"])
     links.new(group_input.outputs[target_input.identifier], object_info.inputs["Object"])
@@ -1073,20 +1076,30 @@ def build_normal_transfer_node_group(mix_mode=None, vertex_group=""):
     return node_group
 
 
+def _normal_transfer_group_matches(group, name, mix_mode, vertex_group):
+    return (
+        group is not None
+        and (group.name == name or group.name.startswith(name + "."))
+        and group.bl_idname == "GeometryNodeTree"
+        and group.get("bam_decalit_version") == NORMAL_TRANSFER_NODE_GROUP_VERSION
+        and group.get("bam_decalit_normal_transfer_mix_mode") == mix_mode
+        and group.get("bam_decalit_normal_transfer_vertex_group", "") == vertex_group
+    )
+
+
 def ensure_normal_transfer_node_group(mix_mode=None, vertex_group=""):
     mix_mode = normalize_normal_transfer_mix_mode(mix_mode)
     vertex_group = str(vertex_group or "")
     name = normal_transfer_node_group_name(mix_mode, vertex_group)
     existing = bpy.data.node_groups.get(name)
-    if existing is not None and (
-        existing.bl_idname != "GeometryNodeTree"
-        or existing.get("bam_decalit_version") != NORMAL_TRANSFER_NODE_GROUP_VERSION
-        or existing.get("bam_decalit_normal_transfer_mix_mode") != mix_mode
-        or existing.get("bam_decalit_normal_transfer_vertex_group", "") != vertex_group
-    ):
-        bpy.data.node_groups.remove(existing, do_unlink=True)
-        existing = None
-    return existing or build_normal_transfer_node_group(mix_mode, vertex_group)
+    if _normal_transfer_group_matches(existing, name, mix_mode, vertex_group):
+        return existing
+    # Never unlink a shared group to free its name. Blender numbers collisions.
+    if existing is not None:
+        for group in bpy.data.node_groups:
+            if _normal_transfer_group_matches(group, name, mix_mode, vertex_group):
+                return group
+    return build_normal_transfer_node_group(mix_mode, vertex_group)
 
 
 def _node_group_input_identifier(node_group, name):
@@ -1103,7 +1116,9 @@ def normal_transfer_node_modifier_matches(decal, source, mix_mode=None, vertex_g
     mix_mode = normalize_normal_transfer_mix_mode(mix_mode)
     target_socket = _node_group_input_identifier(modifier.node_group, "Target")
     return bool(
-        modifier.node_group.name == normal_transfer_node_group_name(mix_mode, vertex_group)
+        _normal_transfer_group_matches(
+            modifier.node_group, normal_transfer_node_group_name(mix_mode, vertex_group), mix_mode, str(vertex_group or "")
+        )
         and target_socket
         and modifier_socket_value(modifier, target_socket, None) == source
     )

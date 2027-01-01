@@ -1,6 +1,10 @@
-# Published add-on source snapshots
+# Decalit 1.2.1 testing branch
 
-These folders contain the files extracted from publicly approved Blender Extensions packages. They are release snapshots, not a reconstruction of the historical development repository.
+[Decalit](decalit/) on this branch contains a test build. The approved release remains 1.2.0. [See the test checklist](decalit-1.2.1-testing.md).
+
+## Published add-on source snapshots
+
+On the main branch, these folders contain the files extracted from publicly approved Blender Extensions packages. They are release snapshots, not a reconstruction of the historical development repository.
 
 | Package | Public release date | Source | Official ZIP SHA-256 |
 | --- | --- | --- | --- |
@@ -12,4 +16,4 @@ These folders contain the files extracted from publicly approved Blender Extensi
 - [AutoMat](automat/BAM/) preserves the package's top-level `BAM/` directory.
 - [Decalit](decalit/) preserves the package's root layout.
 - The code licenses are declared in the original `blender_manifest.toml` files as [GPL-3.0-or-later](https://www.gnu.org/licenses/gpl-3.0.html). Asset-specific license notices and credits supplied in the original packages remain intact. See [Decalit visual assets](decalit/resources/LICENSE.txt) for its CC0 notice.
-- These extracted files are unchanged. Install the approved ZIP through Blender Extensions or the official download links instead of installing this entire repository.
+- The released files on main are unchanged. Install the approved ZIP through Blender Extensions or the official download links instead of installing this entire repository.
