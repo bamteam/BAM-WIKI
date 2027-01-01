@@ -1,6 +1,6 @@
-# Decalit 1.2.1 testing branch
+# Decalit 1.2.2 testing branch
 
-[Decalit](decalit/) on this branch contains a test build. The approved release remains 1.2.0. [See the test checklist](decalit-1.2.1-testing.md).
+[Decalit](decalit/) on this branch contains a test build. The approved release remains 1.2.0. [See the test checklist](decalit-1.2.2-testing.md).
 
 ## Published add-on source snapshots
 
