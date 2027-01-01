@@ -1,6 +1,6 @@
 # BAM Addons
 
-> **Testing branch** · [Decalit 1.2.2 candidate and test checklist](addons/decalit-1.2.2-testing.md). The links below refer to approved releases on main.
+> **Testing branch** · [Decalit 1.2.3 candidate and test checklist](addons/decalit-1.2.3-testing.md). The links below refer to approved releases on main.
 
 Free, open-source Blender extensions created and maintained by **AlexeyHRDesign**. Public reference documentation and released source packages for BAM Blender addons. This repository is also used for feedback and bug reports for all BAM addons.
 

@@ -20,6 +20,7 @@ from .modules import BAM_volume_mode
 from .modules import BAM_carve
 from .modules import BAM_modal_math
 from .modules import BAM_decal_objects
+from .modules import BAM_normal_update
 from .modules import BAM_placement_modal
 from .modules import BAM_atlas_edits, BAM_atlas_source, BAM_atlas_maker
 from .ui import BAM_atlas_ui, BAM_library_tooltip, BAM_ui
@@ -49,6 +50,7 @@ if _needs_reload:
     BAM_carve = importlib.reload(BAM_carve)
     BAM_modal_math = importlib.reload(BAM_modal_math)
     BAM_decal_objects = importlib.reload(BAM_decal_objects)
+    BAM_normal_update = importlib.reload(BAM_normal_update)
     BAM_placement_modal = importlib.reload(BAM_placement_modal)
     BAM_atlas_overlay = importlib.reload(BAM_atlas_overlay)
     BAM_atlas_edits = importlib.reload(BAM_atlas_edits)

@@ -1310,16 +1310,19 @@ class BAM_DECALIT_PT_panel(bpy.types.Panel):
             geometry.prop(scene, "bam_decalit_triangulate", text="Triangulate")
 
             normals = surface.column(align=True)
-            normals.use_property_split = not compact
+            stack_labels = width_units < 13.0
+            normals.use_property_split = not stack_labels
             normals.use_property_decorate = False
             normal_transfer_owner = normal_transfer_ui_owner(context)
-            if compact:
+            if stack_labels:
                 normals.label(text="Normals")
-            normals.prop(normal_transfer_owner, "bam_decalit_normal_transfer_backend", text="" if compact else "Normals")
-            if compact:
+            backend = normals.row(align=True)
+            backend.prop(normal_transfer_owner, "bam_decalit_normal_transfer_backend", text="" if stack_labels else "Normals")
+            backend.operator("bam_decalit.update_decal_normals", text="", icon="FILE_REFRESH")
+            if stack_labels:
                 normals.label(text="Mix Mode")
             normals.prop(
-                normal_transfer_owner, "bam_decalit_normal_transfer_mix_mode", text="" if compact else "Mix Mode",
+                normal_transfer_owner, "bam_decalit_normal_transfer_mix_mode", text="" if stack_labels else "Mix Mode",
             )
 
         viewport_header, viewport = layout.panel("bam_decalit_viewport", default_closed=True)

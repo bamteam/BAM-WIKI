@@ -132,6 +132,7 @@ from .BAM_modal_state import (
     wheel_adjust_mode_from_keys,
 )
 from .BAM_object_utils import tag_realtime_projection_update
+from .BAM_normal_update import update_scene_decal_normals
 from .BAM_operator_constants import (
     AXIS_Z_ADJUST_CAGE,
     AXIS_Z_ADJUST_OFFSET,
@@ -2877,6 +2878,38 @@ def bake_decal_to_mesh(context, decal):
     return True
 
 
+class BAM_DECALIT_OT_update_decal_normals(bpy.types.Operator):
+    bl_idname = "bam_decalit.update_decal_normals"
+    bl_label = "Update All Decal Normals"
+    bl_description = (
+        "Update older Geometry Nodes normal transfer on all decals in this scene, including hidden decals. "
+        "Keep each decal's settings. Shift-click to also switch standard Modifier transfers to Geometry Nodes"
+    )
+    bl_options = {"UNDO"}
+    include_modifiers: bpy.props.BoolProperty(
+        name="Convert Modifier to Geometry Nodes", default=False, options={"SKIP_SAVE"},
+    )
+
+    def invoke(self, context, event):
+        self.include_modifiers = event.shift
+        return self.execute(context)
+
+    @classmethod
+    def poll(cls, context):
+        if _placement_sessions or getattr(context, "mode", None) != "OBJECT":
+            cls.poll_message_set("Finish placement and return to Object Mode first")
+            return False
+        return context.scene is not None
+
+    def execute(self, context):
+        counts = update_scene_decal_normals(context.scene, include_modifiers=self.include_modifiers)
+        text = f"Decals updated: {counts['updated']}, current: {counts['current']}, Modifier: {counts['modifier']}"
+        if counts["skipped"]:
+            text += f", skipped: {counts['skipped']} (see system console)"
+        self.report({"WARNING"} if counts["skipped"] else {"INFO"}, text)
+        return {"FINISHED"} if counts["updated"] else {"CANCELLED"}
+
+
 class BAM_DECALIT_OT_bake_decal(bpy.types.Operator):
     bl_idname = "bam_decalit.bake_decal"
     bl_label = "Decal IT Bake"
@@ -3174,6 +3207,7 @@ classes = (
     BAM_DECALIT_OT_start_placement,
     BAM_DECALIT_OT_decal_it_or_edit,
     BAM_DECALIT_OT_edit_placement,
+    BAM_DECALIT_OT_update_decal_normals,
     BAM_DECALIT_OT_bake_decal,
     BAM_DECALIT_OT_delete_decals,
     BAM_DECALIT_OT_set_placement_mode,
