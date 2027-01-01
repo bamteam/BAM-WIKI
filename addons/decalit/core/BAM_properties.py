@@ -810,6 +810,11 @@ def register():
         default=NORMAL_TRANSFER_BACKEND_DEFAULT,
         update=update_active_preview_normal_transfer_backend,
     )
+    bpy.types.Scene.bam_decalit_hide_new_backfaces = bpy.props.BoolProperty(
+        name="Hide Backfaces on New Decals",
+        description="Make the reverse side transparent when confirming new decals. Keep library materials intact",
+        default=True,
+    )
     bpy.types.Scene.bam_decalit_fast_align_scale = bpy.props.BoolProperty(
         name="FastAlign+Scale",
         description="Scale decal width to the distance between Fast Align points",
@@ -940,6 +945,7 @@ def unregister():
         "bam_decalit_normal_transfer_mix_mode",
         "bam_decalit_normal_transfer_backend",
         "bam_decalit_fast_align_scale",
+        "bam_decalit_hide_new_backfaces",
         "bam_decalit_interactive_fast_preview",
         "bam_decalit_preview_size",
     ):

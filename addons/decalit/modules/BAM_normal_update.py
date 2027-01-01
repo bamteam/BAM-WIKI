@@ -118,14 +118,16 @@ def _projection_signature(group):
 
 def _stock_projection(group, cache):
     if group not in cache:
-        if "reference" not in cache:
+        contact = nodes._is_contact_projection(group)
+        key = ("reference", contact)
+        if key not in cache:
             reference = bpy.data.node_groups.new("Decalit projection check", "GeometryNodeTree")
             try:
-                nodes._build_target_topology_node_group(reference)
-                cache["reference"] = _projection_signature(reference)
+                nodes._build_target_topology_node_group(reference, contact=contact, guard_folds=False)
+                cache[key] = _projection_signature(reference)
             finally:
                 bpy.data.node_groups.remove(reference)
-        cache[group] = not group.animation_data and _projection_signature(group) == cache["reference"]
+        cache[group] = not group.animation_data and _projection_signature(group) == cache[key]
     return cache[group]
 
 
@@ -182,7 +184,7 @@ def _upgrade(decal, cache, include_modifiers):
         raise ValueError("shared, read-only or incomplete decal")
     old, previous = getattr(transfer, "node_group", None), projection.node_group
     mode = nodes.projection_mode_from_decal(decal)
-    contact = mode == nodes.PROJECTION_MODE_TARGET and not nodes._is_contact_projection(previous)
+    contact = mode == nodes.PROJECTION_MODE_TARGET and not nodes._current_contact_projection(previous)
     legacy = not convert and old.get("bam_decalit_version") != nodes.NORMAL_TRANSFER_NODE_GROUP_VERSION
     if not convert and not legacy and not contact:
         return "current"

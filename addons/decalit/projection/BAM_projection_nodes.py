@@ -544,7 +544,74 @@ def _build_fast_projection_node_group(node_group):
     node_group["bam_decalit_version"] = FAST_NODE_GROUP_VERSION
 
 
-def _build_target_topology_node_group(node_group, *, contact=False):
+def _split_folded_faces(nodes, links, geometry):
+    """Split crossed offset quads so Flip Faces can orient each facet independently."""
+    frame = _new_frame(nodes, "Check winding after Offset", (1300, -1400))
+
+    def make(kind, x, y):
+        node = nodes.new(kind)
+        node.parent = frame
+        node.location = (x, y)
+        return node
+
+    def vector(op, a, b, x, y):
+        node = make("ShaderNodeVectorMath", x, y)
+        node.operation = op
+        links.new(a, node.inputs[0])
+        links.new(b, node.inputs[1])
+        return node.outputs["Value" if op == "DOT_PRODUCT" else "Vector"]
+
+    position = make("GeometryNodeInputPosition", 0, 180).outputs[0]
+
+    def edge(step, y):
+        corner = make("GeometryNodeOffsetCornerInFace", 0, y)
+        corner.inputs["Offset"].default_value = step
+        sample = make("GeometryNodeFieldAtIndex", 200, y)
+        sample.domain = "CORNER"
+        sample.data_type = "FLOAT_VECTOR"
+        links.new(corner.outputs[0], sample.inputs["Index"])
+        links.new(position, sample.inputs["Value"])
+        return vector("SUBTRACT", sample.outputs[0], position, 400, y)
+
+    cross = vector("CROSS_PRODUCT", edge(1, 0), edge(-1, -260), 600, 0)
+    normal = make("GeometryNodeInputNormal", 400, 260)
+    face = make("GeometryNodeFieldOnDomain", 600, 260)
+    face.domain = "FACE"
+    face.data_type = "FLOAT_VECTOR"
+    links.new(normal.outputs[0], face.inputs[0])
+    dot = vector("DOT_PRODUCT", cross, face.outputs[0], 800, 0)
+    reversed_corner = make("ShaderNodeMath", 1000, 0)
+    reversed_corner.operation = "LESS_THAN"
+    reversed_corner.inputs[1].default_value = 0.0
+    links.new(dot, reversed_corner.inputs[0])
+    corners = make("GeometryNodeFieldOnDomain", 1200, 0)
+    corners.domain = "CORNER"
+    corners.data_type = "FLOAT"
+    links.new(reversed_corner.outputs[0], corners.inputs[0])
+    # Two reversed turns indicate a crossed quad. One is a valid concave quad.
+    crossed = make("ShaderNodeMath", 1400, 0)
+    crossed.operation = "GREATER_THAN"
+    crossed.inputs[1].default_value = 0.375
+    links.new(corners.outputs[0], crossed.inputs[0])
+    # The corner flag is averaged on the face domain (1/4 vs 2/4).
+    neighbors = make("GeometryNodeInputMeshFaceNeighbors", 1200, 300)
+    quad = make("FunctionNodeCompare", 1400, 300)
+    quad.data_type = "INT"
+    quad.operation = "EQUAL"
+    links.new(neighbors.outputs["Vertex Count"], _compare_input(quad, 0))
+    _compare_input(quad, 1).default_value = 4
+    selection = make("FunctionNodeBooleanMath", 1600, 0)
+    selection.operation = "AND"
+    links.new(quad.outputs[0], selection.inputs[0])
+    links.new(crossed.outputs[0], selection.inputs[1])
+    split = make("GeometryNodeTriangulate", 1800, 0)
+    links.new(geometry, split.inputs["Mesh"])
+    links.new(selection.outputs[0], split.inputs["Selection"])
+    return split.outputs["Mesh"]
+
+
+
+def _build_target_topology_node_group(node_group, *, contact=False, guard_folds=True):
     node_group.interface.clear()
     node_group.nodes.clear()
 
@@ -695,10 +762,14 @@ def _build_target_topology_node_group(node_group, *, contact=False):
     offset_scale.location = (1260.0, -80.0)
     set_position = nodes.new("GeometryNodeSetPosition")
     set_position.location = (1460.0, 220.0)
+    displaced = set_position.outputs["Geometry"]
+    if contact and guard_folds:
+        displaced = _split_folded_faces(nodes, links, displaced)
+        node_group["bam_decalit_fold_guard"] = True
     flip_faces = _flip_faces_against_reference(
         nodes,
         links,
-        set_position.outputs["Geometry"],
+        displaced,
         offset_vector_switch.outputs["Output"],
         (1660.0, 220.0),
     )
@@ -816,14 +887,18 @@ def _matches_projection_group(group, mode):
     )
 
 
+def _current_contact_projection(group):
+    return _is_contact_projection(group) and group.get("bam_decalit_fold_guard", False)
+
+
 def _ensure_contact_projection():
     group = bpy.data.node_groups.get(CONTACT_GROUP_NAME)
-    if _is_contact_projection(group):
+    if _current_contact_projection(group):
         return group
     if group is not None:
         # Blender appends a number when the name belongs to an unrelated tree.
         for candidate in bpy.data.node_groups:
-            if _is_contact_projection(candidate):
+            if _current_contact_projection(candidate):
                 return candidate
     group = bpy.data.node_groups.new(CONTACT_GROUP_NAME, "GeometryNodeTree")
     _build_target_topology_node_group(group, contact=True)
@@ -838,9 +913,10 @@ def _sync_contact_projection(modifier, enabled):
         return
     if group.get("bam_decalit_version") != NODE_GROUP_VERSION:
         return
-    if _is_contact_projection(group) == enabled:
-        return
-    modifier.node_group = _ensure_contact_projection() if enabled else ensure_projection_node_group(PROJECTION_MODE_TARGET)
+    if enabled and not _current_contact_projection(group):
+        modifier.node_group = _ensure_contact_projection()
+    elif not enabled and _is_contact_projection(group):
+        modifier.node_group = ensure_projection_node_group(PROJECTION_MODE_TARGET)
 
 
 def ensure_projection_node_group(projection_mode=None):

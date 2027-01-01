@@ -37,6 +37,9 @@ from ..core.BAM_properties import (
 )
 from .BAM_carve import apply_decal_carve_polygon_screen, remove_decal_carve_objects, sync_projection_carve_objects
 from .BAM_decal_objects import (
+    decal_hides_backfaces,
+    finish_decal_materials,
+    set_decal_backfaces,
     can_edit_existing_decal,
     cleanup_orphan_decal_data_helpers,
     clear_active_preview,
@@ -202,6 +205,14 @@ EMPTY_DECAL_LIBRARY_MESSAGE = "Add a decal or choose a collection with decals"
 _placement_sessions = {}
 
 
+def sidebar_drag_session(context):
+    session = _placement_sessions.get(context.window.as_pointer())
+    if (session and session._placement_area == context.area.as_pointer()
+            and session._sidebar_decal_index >= 0):
+        return session
+    return None
+
+
 def sidebar_edit_session(context, preview):
     session = _placement_sessions.get(context.window.as_pointer())
     if (
@@ -324,12 +335,16 @@ def _is_baked_decal(obj):
     )
 
 
-def selected_deletable_decals(context):
+def selected_local_decals(context):
     selection = getattr(context, "selected_objects", None) or ()
     return [
         obj for obj in selection
         if obj.library is None and not obj.get(PROP_PREVIEW) and (can_edit_existing_decal(obj) or _is_baked_decal(obj))
     ]
+
+
+def selected_deletable_decals(context):
+    return selected_local_decals(context)
 
 
 def _decal_delete_helpers(decals):
@@ -1193,6 +1208,7 @@ class _BAMDecalitPlacementModalMixin:
         if self.preview is None or self.preview.name not in bpy.data.objects:
             return None
         original = self.preview
+        finish_decal_materials(context.scene, [original])
         duplicate = original.copy()
         if original.data is not None:
             duplicate.data = original.data.copy()
@@ -2446,6 +2462,7 @@ class _BAMDecalitPlacementModalMixin:
         self._set_workspace_status_text(context, f"LMB: {action}   Esc: Cancel")
 
     def _update_sidebar_drop(self, context, event, *, wheel_step=0):
+        self.drag_mouse = (event.mouse_x, event.mouse_y)
         over_view = not should_pass_through_event_outside_view(context, event, drag_mode=None)
         mouse = (event.mouse_x, event.mouse_y) if self._sidebar_batch else None
         same_hit = over_view and mouse is not None and mouse == self._batch_mouse
@@ -2583,6 +2600,7 @@ class _BAMDecalitPlacementModalMixin:
 
         select_decal_index(context, self._sidebar_decal_index)
         self._select_preview(context)
+        finish_decal_materials(context.scene, decals)
         for obj in decals:
             obj[PROP_PREVIEW] = False
             obj.hide_select = False
@@ -2687,6 +2705,7 @@ class _BAMDecalitPlacementModalMixin:
                 )
         self._update_surface_uv_version()
         self._ensure_final_topology_projection(context)
+        finish_decal_materials(context.scene, [self.preview])
         self.preview[PROP_PREVIEW] = False
         self.preview.hide_select = False
         self._select_preview(context)
@@ -2876,6 +2895,65 @@ def bake_decal_to_mesh(context, decal):
     if old_mesh is not None and old_mesh.users == 0 and old_mesh.name in bpy.data.meshes:
         bpy.data.meshes.remove(old_mesh)
     return True
+
+
+class BAM_DECALIT_OT_hide_backfaces(bpy.types.Operator):
+    bl_idname = "bam_decalit.hide_backfaces"
+    bl_label = "Hide Backfaces"
+    bl_description = "Make the back of selected decals transparent without disabling front reflections"
+    bl_options = {"UNDO"}
+
+    def execute(self, context):
+        decals = [obj for obj in selected_local_decals(context) if obj.is_editable]
+        if not decals:
+            return {"CANCELLED"}
+        set_decal_backfaces(decals, not all(decal_hides_backfaces(obj) for obj in decals))
+        return {"FINISHED"}
+
+
+RAY_VISIBILITY_ITEMS = tuple(
+    (key, label, bpy.types.Object.bl_rna.properties[key].description)
+    for key, label in (
+        ("visible_camera", "Camera"),
+        ("visible_diffuse", "Diffuse"),
+        ("visible_glossy", "Glossy"),
+        ("visible_transmission", "Transmission"),
+        ("visible_volume_scatter", "Volume Scatter"),
+        ("visible_shadow", "Shadow"),
+        ("visible_raycast", "Raycast"),
+    )
+    if key in bpy.types.Object.bl_rna.properties
+)
+
+
+class BAM_DECALIT_OT_toggle_ray_visibility(bpy.types.Operator):
+    bl_idname = "bam_decalit.toggle_ray_visibility"
+    bl_label = "Toggle Decal Ray Visibility"
+    bl_description = "Toggle this ray type for selected decals. Mixed values switch off together"
+    bl_options = {"UNDO", "INTERNAL"}
+
+    ray: bpy.props.EnumProperty(
+        name="Ray Type",
+        items=RAY_VISIBILITY_ITEMS,
+        default="visible_shadow",
+        options={"SKIP_SAVE"},
+    )
+
+    @classmethod
+    def description(cls, context, properties):
+        info = bpy.types.Object.bl_rna.properties[properties.ray].description
+        return f"{info}. Mixed values switch off together"
+
+    def execute(self, context):
+        decals = [obj for obj in selected_local_decals(context)
+                  if obj.is_editable and not obj.is_property_readonly(self.ray)]
+        if not decals:
+            self.report({"INFO"}, "Select an editable decal first")
+            return {"CANCELLED"}
+        value = not any(getattr(obj, self.ray) for obj in decals)
+        for obj in decals:
+            setattr(obj, self.ray, value)
+        return {"FINISHED"}
 
 
 class BAM_DECALIT_OT_update_decal_normals(bpy.types.Operator):
@@ -3207,6 +3285,8 @@ classes = (
     BAM_DECALIT_OT_start_placement,
     BAM_DECALIT_OT_decal_it_or_edit,
     BAM_DECALIT_OT_edit_placement,
+    BAM_DECALIT_OT_toggle_ray_visibility,
+    BAM_DECALIT_OT_hide_backfaces,
     BAM_DECALIT_OT_update_decal_normals,
     BAM_DECALIT_OT_bake_decal,
     BAM_DECALIT_OT_delete_decals,

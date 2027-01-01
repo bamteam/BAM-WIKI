@@ -25,8 +25,12 @@ from ..library.BAM_decal_library import (
     select_decal_index,
     select_library_cards,
 )
+from ..modules.BAM_decal_objects import decal_hides_backfaces
 from ..modules.BAM_modal_math import is_mouse_in_region, should_pass_through_event_outside_view
-from ..modules.BAM_placement_modal import selected_bam_decals, selected_deletable_decals, sidebar_edit_session
+from ..modules.BAM_placement_modal import (
+    RAY_VISIBILITY_ITEMS, selected_bam_decals, selected_deletable_decals, selected_local_decals,
+    sidebar_drag_session, sidebar_edit_session,
+)
 from ..projection.BAM_projection_nodes import (
     MODIFIER_NAME,
     PROJECTION_MODE_FAST,
@@ -523,6 +527,22 @@ def _clear_library_pointer_watchers(_dummy):
         bpy.app.timers.unregister(_start_library_pointer_watchers)
 
 
+def _draw_drag_thumbnail():
+    context = bpy.context
+    if not context.area or not context.window:
+        return
+    watcher = _library_pointer_watchers.get(context.window.as_pointer())
+    if watcher and watcher.dragging and watcher.card_area == context.area:
+        owner = watcher
+    else:
+        owner = sidebar_drag_session(context)
+        if not owner or owner.target is not None:
+            return
+    image = getattr(owner, "drag_image", None)
+    if image is not None:
+        BAM_library_tooltip.draw_drag_thumbnail(context, image, owner.drag_mouse)
+
+
 class BAM_DECALIT_OT_watch_library_pointer(bpy.types.Operator):
     bl_idname = "bam_decalit.watch_library_pointer"
     bl_label = "Track Decal Library Pointer"
@@ -619,19 +639,27 @@ class BAM_DECALIT_OT_watch_library_pointer(bpy.types.Operator):
             if distance < context.preferences.inputs.drag_threshold_mouse:
                 return {"RUNNING_MODAL"}
             self.dragging = True
+            self.drag_image = BAM_library_tooltip.drag_image(self.card)
             self.window.cursor_modal_set("HAND_CLOSED")
+        self.drag_mouse = (event.mouse_x, event.mouse_y)
+        self.card_area.tag_redraw()
         region = next((part for part in self.card_area.regions if part.type == "WINDOW"), None)
         if region is not None:
             with context.temp_override(window=self.window, area=self.card_area, region=region):
                 if not should_pass_through_event_outside_view(context, event, drag_mode=None):
                     index = decal_library_item_index(context.scene, self.card)
                     edit_session = self.card_edit_session
+                    image = self.drag_image
                     self._clear_card()
                     if index >= 0:
                         if edit_session is None:
                             bpy.ops.bam_decalit.start_placement("INVOKE_DEFAULT", sidebar_decal_index=index)
                         else:
                             edit_session.start_sidebar_drag(context, event, index)
+                        session = sidebar_drag_session(context)
+                        if session is not None:
+                            session.drag_image = image
+                            session.drag_mouse = self.drag_mouse
         return {"RUNNING_MODAL"}
 
     def _set_hover_cursor(self, cursor, region=None):
@@ -647,8 +675,10 @@ class BAM_DECALIT_OT_watch_library_pointer(bpy.types.Operator):
         if self.dragging:
             try:
                 self.window.cursor_modal_restore()
+                self.card_area.tag_redraw()
             except ReferenceError:
                 pass
+        self.drag_image = None
         self.dragging = False
         self.card = None
 
@@ -1128,6 +1158,25 @@ def _draw_empty_decal_library(gallery, compact):
     empty.separator(factor=0.65)
 
 
+class BAM_DECALIT_MT_ray_visibility(bpy.types.Menu):
+    bl_idname = "BAM_DECALIT_MT_ray_visibility"
+    bl_label = "Ray Visibility"
+
+    def draw(self, context):
+        decals = selected_local_decals(context)
+        if not decals:
+            self.layout.label(text="Select a decal", icon="INFO")
+            return
+        for ray, label, _ in RAY_VISIBILITY_ITEMS:
+            values = {getattr(obj, ray) for obj in decals}
+            if len(values) > 1:
+                icon = "REMOVE"
+                label += " (Mixed)"
+            else:
+                icon = "CHECKBOX_HLT" if True in values else "CHECKBOX_DEHLT"
+            self.layout.operator("bam_decalit.toggle_ray_visibility", text=label, icon=icon).ray = ray
+
+
 class BAM_DECALIT_MT_decal_it_mode(bpy.types.Menu):
     bl_idname = "BAM_DECALIT_MT_decal_it_mode"
     bl_label = "Decal IT Mode"
@@ -1296,6 +1345,19 @@ class BAM_DECALIT_PT_panel(bpy.types.Panel):
                 shortcut.alignment = "RIGHT"
                 shortcut.label(text="Shift + Drag Z")
 
+            fields.prop(scene, "bam_decalit_hide_new_backfaces")
+            visibility = fields.column(align=True) if width_units < 13 else fields.row(align=True)
+            decals = selected_local_decals(context)
+            visibility.enabled = bool(decals)
+            hidden = {decal_hides_backfaces(obj) for obj in decals}
+            mixed = len(hidden) > 1
+            visibility.operator(
+                "bam_decalit.hide_backfaces", text="Hide Backfaces (Mixed)" if mixed else "Hide Backfaces",
+                icon="REMOVE" if mixed else ("CHECKBOX_HLT" if True in hidden else "CHECKBOX_DEHLT"),
+                depress=hidden == {True},
+            )
+            visibility.menu(BAM_DECALIT_MT_ray_visibility.bl_idname, text="Ray Visibility", icon="HIDE_OFF")
+
         surface_header, surface = layout.panel("bam_decalit_surface", default_closed=True)
         surface_header.label(text="Surface", **_sidebar_icon("surface", "MESH_GRID"))
         if surface is not None:
@@ -1343,6 +1405,7 @@ classes = (
     BAM_DECALIT_OT_resize_library,
     BAM_DECALIT_OT_select_library_name,
     BAM_DECALIT_OT_spread_announcement,
+    BAM_DECALIT_MT_ray_visibility,
     BAM_DECALIT_MT_decal_it_mode,
     BAM_DECALIT_MT_preview_background,
     BAM_DECALIT_PT_preview_settings,
