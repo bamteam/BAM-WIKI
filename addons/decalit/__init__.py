@@ -6,7 +6,7 @@ from .core import BAM_atlas_contour, BAM_atlas_cut, BAM_atlas_mesh, BAM_placemen
 from .projection import BAM_projection_nodes
 from .projection import BAM_volume_projection_nodes
 from .shaders import BAM_sdf_shader
-from .overlay import BAM_atlas_overlay, BAM_overlay
+from .overlay import BAM_atlas_overlay, BAM_depth_guides, BAM_overlay
 from .core import BAM_properties
 from .library import BAM_decal_library
 from .modules import BAM_operator_constants
@@ -15,6 +15,7 @@ from .modules import BAM_surface
 from .modules import BAM_modal_state
 from .modules import BAM_status_bar
 from .modules import BAM_topology
+from .modules import BAM_drag_surface
 from .modules import BAM_volume_topology
 from .modules import BAM_volume_mode
 from .modules import BAM_carve
@@ -37,6 +38,7 @@ if _needs_reload:
     BAM_volume_projection_nodes = importlib.reload(BAM_volume_projection_nodes)
     BAM_projection_nodes = importlib.reload(BAM_projection_nodes)
     BAM_sdf_shader = importlib.reload(BAM_sdf_shader)
+    BAM_depth_guides = importlib.reload(BAM_depth_guides)
     BAM_overlay = importlib.reload(BAM_overlay)
     BAM_properties = importlib.reload(BAM_properties)
     BAM_decal_library = importlib.reload(BAM_decal_library)
@@ -46,6 +48,7 @@ if _needs_reload:
     BAM_modal_state = importlib.reload(BAM_modal_state)
     BAM_status_bar = importlib.reload(BAM_status_bar)
     BAM_topology = importlib.reload(BAM_topology)
+    BAM_drag_surface = importlib.reload(BAM_drag_surface)
     BAM_volume_topology = importlib.reload(BAM_volume_topology)
     BAM_volume_mode = importlib.reload(BAM_volume_mode)
     BAM_carve = importlib.reload(BAM_carve)

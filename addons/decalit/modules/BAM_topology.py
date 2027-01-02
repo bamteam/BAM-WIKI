@@ -1,7 +1,7 @@
 import math
-from array import array
 
 import bpy
+import numpy as np
 from bpy.app.handlers import persistent
 from mathutils import Matrix, Vector
 from mathutils.geometry import tessellate_polygon
@@ -108,7 +108,6 @@ def _mesh_bounds_xy(mesh):
 
 _TOPOLOGY_TARGET_CACHE = {}
 _TOPOLOGY_CACHE_MAX_ITEMS = 16
-_TOPOLOGY_BIG_FACE_CELL_LIMIT = 128
 
 
 def clear_topology_target_cache(target=None):
@@ -138,6 +137,8 @@ def _clear_topology_target_cache_for_datablock(datablock):
 @persistent
 def invalidate_topology_target_cache_on_geometry_update(_scene, depsgraph):
     """Drop only cache entries affected by evaluated geometry changes."""
+    if not _TOPOLOGY_TARGET_CACHE:
+        return
     for update in depsgraph.updates:
         if not getattr(update, "is_updated_geometry", False):
             continue
@@ -180,17 +181,6 @@ def _vector_max(a, b):
     return Vector((max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)))
 
 
-def _aabb_intersects(min_a, max_a, min_b, max_b, epsilon=1e-7):
-    return bool(
-        min_a.x <= max_b.x + epsilon
-        and max_a.x >= min_b.x - epsilon
-        and min_a.y <= max_b.y + epsilon
-        and max_a.y >= min_b.y - epsilon
-        and min_a.z <= max_b.z + epsilon
-        and max_a.z >= min_b.z - epsilon
-    )
-
-
 def _topology_cache_key(target, mesh):
     data = getattr(target, "data", None)
     target_pointer = target.as_pointer() if hasattr(target, "as_pointer") else id(target)
@@ -203,81 +193,78 @@ def _topology_cache_key(target, mesh):
     )
 
 
-def _cell_key(point, cell_size):
-    return (
-        math.floor(point.x / cell_size),
-        math.floor(point.y / cell_size),
-        math.floor(point.z / cell_size),
-    )
+class _VertexBuffer:
+    """Copy only selected coordinates to mathutils when clipping a footprint."""
+
+    def __init__(self, coords):
+        self.coords = coords
+
+    def __len__(self):
+        return len(self.coords)
+
+    def __getitem__(self, index):
+        return Vector(self.coords[index].tolist())
 
 
-def _bounds_cell_range(bounds_min, bounds_max, cell_size):
-    min_key = _cell_key(bounds_min, cell_size)
-    max_key = _cell_key(bounds_max, cell_size)
-    return min_key, max_key
+class _FaceBuffer:
+    def __init__(self, indices, starts):
+        self.indices = indices
+        self.starts = starts
 
+    def __len__(self):
+        return len(self.starts) - 1
 
-def _iter_cell_keys(min_key, max_key):
-    for x in range(min_key[0], max_key[0] + 1):
-        for y in range(min_key[1], max_key[1] + 1):
-            for z in range(min_key[2], max_key[2] + 1):
-                yield x, y, z
+    def __getitem__(self, index):
+        return self.indices[self.starts[index]:self.starts[index + 1]].tolist()
 
 
 def _build_target_topology_cache_from_mesh(mesh, *, use_loop_triangles=False):
-    vertices = [vertex.co.copy() for vertex in mesh.vertices]
-    quad_ids = array("i")
-    if use_loop_triangles:
+    # Snapshot evaluated data in bulk. Keep no RNA references after to_mesh_clear.
+    coords = np.empty((len(mesh.vertices), 3), dtype=np.float32)
+    mesh.vertices.foreach_get("co", coords.ravel())
+    quad_ids = ()
+    if use_loop_triangles and len(mesh.loops) == 3 * len(mesh.polygons):
+        # A triangle mesh is already in loop-triangle order. The native loop
+        # buffer avoids per-triangle RNA lookups and a tessellation pass.
+        indices = np.empty(len(mesh.loops), dtype=np.int32)
+        mesh.loops.foreach_get("vertex_index", indices)
+        starts = np.arange(0, len(indices) + 1, 3, dtype=np.int32)
+    elif use_loop_triangles:
         mesh.calc_loop_triangles()
-    source_faces = mesh.loop_triangles if use_loop_triangles else mesh.polygons
-    polygons = []
-    bounds = []
-    target_min = None
-    target_max = None
-    for polygon in source_faces:
-        face = tuple(index for index in polygon.vertices if 0 <= index < len(vertices))
-        if len(face) < 3:
-            continue
-        points = [vertices[index] for index in face]
-        bounds_min = points[0].copy()
-        bounds_max = points[0].copy()
-        for point in points[1:]:
-            bounds_min = _vector_min(bounds_min, point)
-            bounds_max = _vector_max(bounds_max, point)
-        target_min = bounds_min.copy() if target_min is None else _vector_min(target_min, bounds_min)
-        target_max = bounds_max.copy() if target_max is None else _vector_max(target_max, bounds_max)
-        polygons.append(face)
+        triangles = mesh.loop_triangles
+        indices = np.empty(len(triangles) * 3, dtype=np.int32)
+        triangles.foreach_get("vertices", indices)
+        starts = np.arange(0, len(indices) + 1, 3, dtype=np.int32)
+        sizes = np.empty(len(mesh.polygons), dtype=np.int32)
+        mesh.polygons.foreach_get("loop_total", sizes)
+        quad_ids = np.empty(len(triangles), dtype=np.int32)
+        triangles.foreach_get("polygon_index", quad_ids)
+        quad_ids[sizes[quad_ids] != 4] = -1
+    else:
+        indices = np.empty(len(mesh.loops), dtype=np.int32)
+        mesh.loops.foreach_get("vertex_index", indices)
+        starts = np.empty(len(mesh.polygons) + 1, dtype=np.int32)
+        mesh.polygons.foreach_get("loop_start", starts[:-1])
+        starts[-1] = len(indices)
+
+    # Store six contiguous arrays. Query cost depends on the target size,
+    # never on the volume of empty space covered by the Depth slider.
+    count = len(starts) - 1
+    bounds = np.empty((2, 3, count), dtype=np.float32)
+    for axis in range(3):
+        values = coords[:, axis][indices]
         if use_loop_triangles:
-            parent = polygon.polygon_index
-            quad_ids.append(parent if mesh.polygons[parent].loop_total == 4 else -1)
-        bounds.append((bounds_min, bounds_max))
-    if target_min is None:
-        target_min = Vector((0.0, 0.0, 0.0))
-        target_max = Vector((0.0, 0.0, 0.0))
-    extent = max(target_max.x - target_min.x, target_max.y - target_min.y, target_max.z - target_min.z, 0.001)
-    cell_size = max(extent / 64.0, 0.001)
-    grid = {}
-    big_faces = []
-    for face_index, (bounds_min, bounds_max) in enumerate(bounds):
-        min_key, max_key = _bounds_cell_range(bounds_min, bounds_max, cell_size)
-        cell_count = (
-            (max_key[0] - min_key[0] + 1)
-            * (max_key[1] - min_key[1] + 1)
-            * (max_key[2] - min_key[2] + 1)
-        )
-        if cell_count > _TOPOLOGY_BIG_FACE_CELL_LIMIT:
-            big_faces.append(face_index)
-            continue
-        for cell_key in _iter_cell_keys(min_key, max_key):
-            grid.setdefault(cell_key, set()).add(face_index)
+            a, b, c = values[::3], values[1::3], values[2::3]
+            bounds[0, axis] = np.minimum(np.minimum(a, b), c)
+            bounds[1, axis] = np.maximum(np.maximum(a, b), c)
+        elif count:
+            bounds[0, axis] = np.minimum.reduceat(values, starts[:-1])
+            bounds[1, axis] = np.maximum.reduceat(values, starts[:-1])
     return {
-        "vertices": vertices,
-        "polygons": polygons,
+        "vertices": _VertexBuffer(coords),
+        "polygons": _FaceBuffer(indices, starts),
         "quad_ids": quad_ids,
         "bounds": bounds,
-        "cell_size": cell_size,
-        "grid": grid,
-        "big_faces": tuple(big_faces),
     }
 
 
@@ -318,20 +305,13 @@ def _decal_prism_target_bounds(to_target_local, width, height, cage, center=(0.0
 
 
 def _candidate_topology_polygon_indices(cache, query_min, query_max):
-    cell_size = float(cache.get("cell_size", 0.0))
-    bounds = cache.get("bounds", ())
-    if cell_size <= 0.0 or not bounds:
-        return range(len(cache.get("polygons", ())))
-    min_key, max_key = _bounds_cell_range(query_min, query_max, cell_size)
-    candidates = set(cache.get("big_faces", ()))
-    grid = cache.get("grid", {})
-    for cell_key in _iter_cell_keys(min_key, max_key):
-        candidates.update(grid.get(cell_key, ()))
-    return [
-        index
-        for index in sorted(candidates)
-        if 0 <= index < len(bounds) and _aabb_intersects(bounds[index][0], bounds[index][1], query_min, query_max)
-    ]
+    lower, upper = cache["bounds"]
+    selected = np.ones(lower.shape[1], dtype=bool)
+    for axis in range(3):
+        selected &= lower[axis] <= query_max[axis] + 1e-7
+        selected &= upper[axis] >= query_min[axis] - 1e-7
+    # Retain Blender's face order for deterministic seam merging and UVs.
+    return np.flatnonzero(selected).tolist()
 
 
 def _polygon_normal_3d(points):
@@ -350,10 +330,15 @@ def _polygon_normal_3d(points):
 
 
 def clip_polygon_to_decal_prism(local_polygon, width, height, cage, center=(0.0, 0.0)):
+    points = [Vector(point) for point in local_polygon]
+    if len(points) >= 3 and polygon_inside_decal_prism(points, width, height, cage, center=center):
+        points = _clean_3d_polygon(points)
+        if _polygon_normal_3d(points).z < 0.:
+            points.reverse()
+        return points
     half_width = max(float(width), 0.001) * 0.5
     half_height = max(float(height), 0.001) * 0.5
     depth = max(float(cage) * 2.0, 0.001)
-    points = [Vector(point) for point in local_polygon]
     for axis_index, limit, keep_greater in (
         (0, center[0] - half_width, True),
         (0, center[0] + half_width, False),
@@ -735,19 +720,24 @@ def _decal_source_uv_triangles(mesh, uv_layer):
     return triangles
 
 
-def _barycentric_2d(point, triangle, epsilon=1e-6):
+def _triangle_basis(triangle):
     a, b, c = triangle
     v0 = b - a
     v1 = c - a
-    v2 = point - a
     d00 = v0.dot(v0)
     d01 = v0.dot(v1)
     d11 = v1.dot(v1)
-    d20 = v2.dot(v0)
-    d21 = v2.dot(v1)
     denominator = d00 * d11 - d01 * d01
+    return a, v0, v1, d00, d01, d11, denominator
+
+
+def _barycentric_2d(point, triangle, epsilon=1e-6, *, basis=None):
+    a, v0, v1, d00, d01, d11, denominator = basis or _triangle_basis(triangle)
     if abs(denominator) <= 1e-12:
         return None
+    v2 = point - a
+    d20 = v2.dot(v0)
+    d21 = v2.dot(v1)
     v = (d11 * d20 - d01 * d21) / denominator
     w = (d00 * d21 - d01 * d20) / denominator
     u = 1.0 - v - w
@@ -779,7 +769,8 @@ def _decal_source_surface_sampler(decal, width, height):
     else:
         mesh_bounds = _mesh_bounds_xy(mesh)
     uv_bounds = _uv_bounds(uv_layer)
-    triangles = _decal_source_uv_triangles(mesh, uv_layer)
+    triangles = [(points, _triangle_basis(points), uv, material)
+                 for points, uv, material in _decal_source_uv_triangles(mesh, uv_layer)]
     min_u, max_u, min_v, max_v = uv_bounds
     flip_x = bool(decal.get(BAM_DECAL_FLIP_X_PROP, False)) if decal is not None else False
     flip_y = bool(decal.get(BAM_DECAL_FLIP_Y_PROP, False)) if decal is not None else False
@@ -797,10 +788,10 @@ def _decal_source_surface_sampler(decal, width, height):
         preferred_material_index = None if preferred_material_index is None else int(preferred_material_index)
         triangle_passes = (preferred_material_index, None) if preferred_material_index is not None else (None,)
         for material_filter in triangle_passes:
-            for tri_points, tri_uvs, material_index in triangles:
+            for tri_points, basis, tri_uvs, material_index in triangles:
                 if material_filter is not None and int(material_index) != material_filter:
                     continue
-                weights = _barycentric_2d(point_2d, tri_points)
+                weights = _barycentric_2d(point_2d, tri_points, basis=basis)
                 if weights is None:
                     continue
                 u, v, w = weights
@@ -850,8 +841,8 @@ def orient_faces_to_reference_normals(vertices, faces, reference_normals, face_l
 def _intact_quad_id(cache, index, triangle, clipped):
     """A clipped triangle can still have three corners. Require the original three."""
     ids = cache["quad_ids"]
-    if ids and ids[index] >= 0 and (clipped == triangle or clipped == triangle[::-1]):
-        return ids[index]
+    if len(ids) and ids[index] >= 0 and (clipped == triangle or clipped == triangle[::-1]):
+        return int(ids[index])
     return None
 
 
@@ -942,6 +933,7 @@ def _write_topology_patch_mesh(
     samples = [vertex.co for vertex in mesh.vertices]
     if coordinates_by_position is not None:
         samples = [coordinates_by_position.get(tuple(point), point) for point in samples]
+    uv_by_vertex_material = {}
     for polygon in mesh.polygons:
         center = Vector((0.0, 0.0, 0.0))
         for vertex_index in polygon.vertices:
@@ -951,8 +943,12 @@ def _write_topology_patch_mesh(
         if source_materials:
             polygon.material_index = max(0, min(int(material_index), len(source_materials) - 1))
         for loop_index in polygon.loop_indices:
-            point = samples[mesh.loops[loop_index].vertex_index]
-            uv, _material_index = sample_surface(point, preferred_material_index=polygon.material_index)
+            vertex = mesh.loops[loop_index].vertex_index
+            key = vertex, polygon.material_index
+            uv = uv_by_vertex_material.get(key)
+            if uv is None:
+                uv, _material_index = sample_surface(samples[vertex], preferred_material_index=polygon.material_index)
+                uv_by_vertex_material[key] = uv
             uv_layer.data[loop_index].uv = uv
 
 
@@ -1053,7 +1049,11 @@ def build_surface_uv_patch_arrays(target, decal, width, height, cage, depsgraph=
         x, y = center
         u, v = width * .5, height * .5
         source_polygons = [((x - u, y - v), (x + u, y - v), (x + u, y + v), (x - u, y + v))]
-    source_bounds = [tuple((min(axis), max(axis)) for axis in zip(*poly)) for poly in source_polygons]
+    # Expand source bounds once. Preserve source polygon order at UV seams.
+    outlines = []
+    for source, outline in enumerate(source_polygons):
+        xs, ys = zip(*outline)
+        outlines.append((source, outline, min(xs) - 1.e-7, max(xs) + 1.e-7, min(ys) - 1.e-7, max(ys) + 1.e-7))
     vertices, faces, flags, face_normals, surface_coordinates = [], [], [], [], []
     for index, triangle in enumerate(triangles):
         coordinates, valid = charts[index]
@@ -1061,12 +1061,12 @@ def build_surface_uv_patch_arrays(target, decal, width, height, cage, depsgraph=
         a, b, c = chart
         ab, ac = (b - a).to_2d(), (c - a).to_2d()
         determinant = ab.cross(ac)
-        bounds = tuple((min(axis), max(axis)) for axis in zip(*coordinates))
+        xs, ys = zip(*coordinates)
+        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
         p, q, r = (points[vertex] for vertex in triangle)
         quad = captured_quads.get(kept[index])
-        for source, (outline, outline_bounds) in enumerate(zip(source_polygons, source_bounds)):
-            if any(lo > other_hi + 1.e-7 or hi < other_lo - 1.e-7
-                   for (lo, hi), (other_lo, other_hi) in zip(bounds, outline_bounds)):
+        for source, outline, left, right, bottom, top in outlines:
+            if x0 > right or x1 < left or y0 > top or y1 < bottom:
                 continue
             if abs(determinant) <= 1.e-12:
                 return None

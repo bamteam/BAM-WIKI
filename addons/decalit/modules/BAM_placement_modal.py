@@ -24,6 +24,10 @@ from ..projection.BAM_projection_nodes import (
     PROJECTION_MODE_PROP,
     PROJECTION_MODE_TARGET,
     PROJECTION_MODE_VOLUME,
+    NORMAL_TRANSFER_BACKEND_GEOMETRY_NODES,
+    can_use_local_raycast,
+    normal_transfer_backend_from_decal,
+    uniform_target_metric,
     ensure_projection_modifier,
     effective_projection_offset,
     projection_mode_from_decal,
@@ -63,12 +67,13 @@ from .BAM_decal_objects import (
     sync_decal_auto_offset,
     sync_decal_projection,
 )
+from .BAM_drag_surface import preview_surface
 from .BAM_modal_math import (
     alignment_width_from_points,
     anchored_side_resize_matrix,
     anchored_resize_matrix,
     automatic_move_axis,
-    axis_cage_from_delta,
+    depth_from_drag,
     axis_drag_units_from_mouse_delta,
     axis_move_matrix_from_delta,
     axis_offset_from_delta,
@@ -367,6 +372,7 @@ def _decal_delete_helpers(decals):
 @dataclass
 class _HotkeyMove:
     matrix: Matrix
+    display: Matrix
     mouse: Vector
     ray_offset: Vector
     screen_axes: dict[str, Vector]
@@ -375,6 +381,60 @@ class _HotkeyMove:
     axis: str | None = None
     choosing_axis: bool = False
     changed: bool = False
+
+
+def _gentle_surface(decal, evaluated, depth):
+    # A coarse grid already tracks a gently curved, continuous patch. Check
+    # the four corners and center in target space without copying the mesh.
+    local = evaluated.matrix_world.inverted_safe() @ decal.matrix_world
+    direction = -local.col[2].xyz
+    distance = depth * direction.length
+    axis = direction.normalized()
+    center = local @ (sum((v.co for v in decal.data.vertices), Vector()) / 4.0)
+    found, _, normal, _ = evaluated.ray_cast(center, axis, distance=distance)
+    if not found:
+        return False
+    for vertex in decal.data.vertices:
+        found, _, corner, _ = evaluated.ray_cast(local @ vertex.co, axis, distance=distance)
+        if not found or normal.dot(corner) < 0.95:
+            return False
+    return True
+
+
+def _drag_subdivision(context, decal, target, level, depth):
+    # Only spend the saved raycast work on plain, low-resolution decals.
+    # Preserve user overrides, cutouts, batch density and the final modifier.
+    if (level != 3 or target is None or decal.get(PROP_CARVE_CUTTER)
+            or len(decal.data.polygons) != 1 or len(decal.data.loops) != 4 or len(decal.data.vertices) != 4):
+        return level
+    if not can_use_local_raycast(decal, target):
+        return level
+    evaluated = target.evaluated_get(context.view_layer.depsgraph)
+    faces = len(evaluated.data.polygons)
+    if faces >= 3000 and not _gentle_surface(decal, evaluated, depth):
+        dense = faces >= 100000 or (faces >= 6000 and any(m.type == 'SUBSURF' and m.show_viewport for m in target.modifiers))
+        if (dense and uniform_target_metric(evaluated.matrix_world)
+                and normal_transfer_backend_from_decal(decal) == NORMAL_TRANSFER_BACKEND_GEOMETRY_NODES):
+            return 6
+        return 5
+    if faces >= 512:
+        return 4
+    return level
+
+
+def _drag_projection(context, decal, target, mode, cage, offset, level, trim, triangulate, backface):
+    if mode == PROJECTION_MODE_TARGET and level == 3 and trim and not backface:
+        active = preview_surface(context, decal, target, cage, offset)
+        if active is not None:
+            return active
+    depth = max(2. * cage, .001) if trim else 1000.
+    modifier = ensure_projection_modifier(
+        decal, target, _drag_subdivision(context, decal, target, level, depth), offset, trim,
+        projection_mode=PROJECTION_MODE_FAST, drag_preview=True, cage=cage,
+        triangulate=triangulate, backface=backface,
+    )
+    sync_projection_carve_objects(decal)
+    return modifier
 
 
 class _BAMDecalitPlacementModalMixin:
@@ -804,6 +864,15 @@ class _BAMDecalitPlacementModalMixin:
                 self._add_carve_point(context, event)
                 return {"RUNNING_MODAL"}
 
+            # Z is drawn above the yellow resize handles. Honour its visible tip
+            # even when the larger hit radius of a side handle overlaps it.
+            if self._is_locked and self._axis_gizmo_mode == overlay.AXIS_GIZMO_MODE_TRANSLATE:
+                controls = overlay.axis_gizmo(context, self.preview)
+                mouse = Vector((event.mouse_region_x, event.mouse_region_y))
+                if controls and overlay.axis_gizmo_axis_handle_hit(controls, mouse) == "Z":
+                    self._begin_axis_move(context, event, "Z")
+                    return {"RUNNING_MODAL"}
+
             handle = overlay.find_handle_hit(self, context, (event.mouse_region_x, event.mouse_region_y))
             if handle is not None:
                 self._is_locked = True
@@ -1033,13 +1102,14 @@ class _BAMDecalitPlacementModalMixin:
         region = context.region
         view = context.space_data.region_3d
         matrix = self.preview.matrix_world.copy()
-        pivot = view3d_utils.location_3d_to_region_2d(region, view, matrix.translation)
+        display = overlay.overlay_display_matrix(self.preview)
+        pivot = view3d_utils.location_3d_to_region_2d(region, view, display.translation)
         if pivot is None:
             return
         mouse = Vector((event.mouse_region_x, event.mouse_region_y))
         self._hotkey_move = _HotkeyMove(
-            matrix, mouse, mouse - pivot,
-            projected_move_axes(view.perspective_matrix, matrix, (region.width, region.height)),
+            matrix, display, mouse, mouse - pivot,
+            projected_move_axes(view.perspective_matrix, display, (region.width, region.height)),
             float(decal_setting(self.preview, "bam_decalit_cage", context.scene.bam_decalit_cage)),
             self.preview.get(APPLIED_CAGE_PROP),
         )
@@ -1091,12 +1161,12 @@ class _BAMDecalitPlacementModalMixin:
         units = axis_drag_units_from_mouse_delta(move.mouse, mouse, screen_axis, pixels_per_unit)
         cage = move.cage
         if move.axis == "Z":
-            cage = axis_cage_from_delta(move.cage, units)
+            cage = depth_from_drag(move.cage, units)
             units = cage - move.cage
         matrix = axis_move_matrix_from_delta(move.matrix, move.axis, units)
         self._set_hotkey_move_transform(context, matrix, cage)
-        action = "Depth Z" if move.axis == "Z" else f"Move {move.axis}"
-        self._set_hud_text(context, event, f"{action}  {units:.3f}")
+        text = f"Depth {cage:.4f}" if move.axis == "Z" else f"Move {move.axis}  {units:.3f}"
+        self._set_hud_text(context, event, text)
 
     def _set_hotkey_move_transform(self, context, matrix, cage):
         current_cage = float(decal_setting(self.preview, "bam_decalit_cage", context.scene.bam_decalit_cage))
@@ -1879,7 +1949,8 @@ class _BAMDecalitPlacementModalMixin:
 
     def _set_decal_cage(self, context, value):
         if hasattr(self.preview, "bam_decalit_cage"):
-            self.preview.bam_decalit_cage = value
+            with suspend_active_preview_updates():
+                self.preview.bam_decalit_cage = value
         else:
             self.preview["bam_decalit_cage"] = value
             self.preview[APPLIED_CAGE_PROP] = value
@@ -1980,7 +2051,8 @@ class _BAMDecalitPlacementModalMixin:
             )
         offsets, start, actual, previous_layer = self._axis_offset_layers
         if not offsets:
-            return False
+            self._set_hud_text(context, event, "Layer 1 / 1")
+            return True
         gap = projection_layer_gap(context.scene)
         pixels_per_layer = 24.0 * (context.preferences.system.ui_scale or 1.0)
         delta = round(units * self._axis_drag_px_per_unit / pixels_per_layer)
@@ -2029,11 +2101,10 @@ class _BAMDecalitPlacementModalMixin:
                     return
                 offset = axis_offset_from_delta(self._axis_drag_start_offset, units)
                 self._set_decal_offset(context, offset)
-                prefix = "Layer 1 / 1 | " if self.preview.get(AUTO_OFFSET_PROP, False) else ""
-                self._set_hud_text(context, event, f"{prefix}Offset {offset:.4f}")
+                self._set_hud_text(context, event, f"Offset {offset:.4f}")
                 requires_topology_sync = False
             else:
-                cage = axis_cage_from_delta(self._axis_drag_start_cage, units)
+                cage = depth_from_drag(self._axis_drag_start_cage, units)
                 self._set_decal_cage(context, cage)
                 self._set_hud_text(context, event, f"Depth {cage:.4f}")
         else:
@@ -2071,8 +2142,7 @@ class _BAMDecalitPlacementModalMixin:
             units_b,
         )
         if "Z" in self._axis_drag_plane:
-            cage_delta = units_b
-            cage = axis_cage_from_delta(self._axis_drag_start_cage, cage_delta)
+            cage = depth_from_drag(self._axis_drag_start_cage, units_b)
             self.preview[APPLIED_CAGE_PROP] = self._axis_drag_start_cage
             self._set_decal_cage(context, cage)
             self._set_hud_text(context, event, f"Move {self._axis_drag_plane} {units_a:.3f}, Depth {cage:.4f}")
@@ -2264,19 +2334,8 @@ class _BAMDecalitPlacementModalMixin:
         requested_mode = projection_mode_for_target(self.preview, self.target, self._projection_mode)
         if requested_mode not in {PROJECTION_MODE_TARGET, PROJECTION_MODE_VOLUME} or not self._interactive_fast_preview_enabled(context):
             return None
-        cage, offset, subdivide_level, trim, triangulate, backface = self._projection_settings_for_mode(context, PROJECTION_MODE_FAST)
-        modifier = ensure_projection_modifier(
-            self.preview,
-            self.target,
-            subdivide_level,
-            offset,
-            trim,
-            projection_mode=PROJECTION_MODE_FAST,
-            cage=cage,
-            triangulate=triangulate,
-            backface=backface,
-        )
-        sync_projection_carve_objects(self.preview)
+        settings = self._projection_settings_for_mode(context, PROJECTION_MODE_FAST)
+        modifier = _drag_projection(context, self.preview, self.target, requested_mode, *settings)
         self._topology_patch_pending = True
         return modifier
 
@@ -2320,7 +2379,7 @@ class _BAMDecalitPlacementModalMixin:
         mode = projection_mode_for_target(self.preview, self.target, self._projection_mode)
         if mode not in {PROJECTION_MODE_TARGET, PROJECTION_MODE_VOLUME}:
             return None
-        if mode in {PROJECTION_MODE_TARGET, PROJECTION_MODE_VOLUME} and not force and self._interactive_fast_preview_enabled(context):
+        if not force and self._interactive_fast_preview_enabled(context):
             self._ensure_fast_interactive_projection(context)
             return self._current_topology_patch_object()
         patch = self._current_topology_patch_object()
@@ -2329,6 +2388,10 @@ class _BAMDecalitPlacementModalMixin:
         if not topology_patch_sync_due(self._last_topology_patch_sync_time, now, force=force):
             self._topology_patch_pending = True
             return patch
+        if self._topology_patch_pending:
+            # Cancel rotation/alignment and forced toggles must restore the
+            # actual modifier stack too, even when the helper already exists.
+            return self._ensure_final_topology_projection(context)
         cage = float(decal_setting(self.preview, "bam_decalit_cage", context.scene.bam_decalit_cage))
         if mode == PROJECTION_MODE_VOLUME:
             patch = sync_volume_patch_for_context(context, self.preview, self.target, cage=cage)
@@ -2351,8 +2414,10 @@ class _BAMDecalitPlacementModalMixin:
             return
         if self._preview_materials is None and self._delete_on_cancel:
             self._preview_materials = finish_decal_materials(context.scene, [self.preview])
-        self.preview[APPLIED_CAGE_PROP] = cage
-        self.preview[PROP_TARGET] = obj.name
+        if self.preview.get(APPLIED_CAGE_PROP) != cage:
+            self.preview[APPLIED_CAGE_PROP] = cage
+        if self.preview.get(PROP_TARGET) != obj.name:
+            self.preview[PROP_TARGET] = obj.name
         if getattr(self, "_sidebar_decal_index", -1) < 0:
             self._maybe_prompt_high_poly_fallback(context, obj)
         effective_projection_mode = projection_mode_for_target(self.preview, obj, self._projection_mode)
@@ -2366,18 +2431,16 @@ class _BAMDecalitPlacementModalMixin:
             context,
             modifier_projection_mode,
         )
-        ensure_projection_modifier(
-            self.preview,
-            modifier_target,
-            subdivide_level,
-            offset,
-            trim,
-            projection_mode=modifier_projection_mode,
-            cage=cage,
-            triangulate=triangulate,
-            backface=backface,
-        )
-        sync_projection_carve_objects(self.preview)
+        drag_preview = modifier_projection_mode == PROJECTION_MODE_FAST and effective_projection_mode != PROJECTION_MODE_FAST
+        if drag_preview:
+            _drag_projection(context, self.preview, obj, effective_projection_mode, cage, offset,
+                             subdivide_level, trim, triangulate, backface)
+        else:
+            ensure_projection_modifier(
+                self.preview, modifier_target, subdivide_level, offset, trim,
+                projection_mode=modifier_projection_mode, cage=cage, triangulate=triangulate, backface=backface,
+            )
+            sync_projection_carve_objects(self.preview)
         tag_realtime_projection_update(context, self.preview)
 
     def _side_scale_from_mouse(self, context, event):
@@ -2578,7 +2641,8 @@ class _BAMDecalitPlacementModalMixin:
             if self._projection_mode == PROJECTION_MODE_TARGET and surface_uv_enabled():
                 obj[PROP_SURFACE_UV_VERSION] = SURFACE_UV_VERSION
             refresh_decal_auto_offset(context, obj, self.target, preview=True)
-            sync_decal_projection(context, obj, subdivide_override=subdivide, defer_update=True)
+            sync_decal_projection(context, obj, subdivide_override=subdivide, defer_update=True,
+                                  drag_preview=mode == PROJECTION_MODE_FAST and mode != self._projection_mode)
         context.view_layer.update()
         self._batch_base_frame = base_frame
         self._batch_frame = frame

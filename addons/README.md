@@ -1,6 +1,8 @@
 # Decalit 1.2.4 testing branch
 
-[Decalit](decalit/) on this branch contains a test build. The approved release remains 1.2.0. [See the test checklist](decalit-1.2.4-testing.md).
+[Decalit](decalit/) on this branch contains a test build. The approved release remains 1.2.0.
+
+[Blender Extensions changelog since 1.2.0](decalit-1.2.4-changelog.md) · [Test checklist and results](decalit-1.2.4-testing.md)
 
 ## Published add-on source snapshots
 

@@ -41,6 +41,7 @@ from ..projection.BAM_projection_nodes import (
     NORMAL_TRANSFER_BACKEND_PROP,
     NORMAL_TRANSFER_MIX_MODE_DEFAULT,
     NORMAL_TRANSFER_MIX_MODE_PROP,
+    PROJECTION_MODE_FAST,
     PROJECTION_MODE_PROP,
     PROJECTION_MODE_TARGET,
     PROJECTION_MODE_VOLUME,
@@ -250,6 +251,10 @@ def cleanup_orphan_decal_data_helpers(scene=None):
 
 
 def _set_decal_flip_socket(decal, socket_name, value):
+    # Simple and transient ray groups use the same socket IDs for BackFace
+    # and Preview Range. Their flips already live in the source mesh.
+    if projection_mode_from_decal(decal) == PROJECTION_MODE_FAST:
+        return
     modifier = decal.modifiers.get(MODIFIER_NAME) if decal is not None else None
     if modifier is not None and modifier_socket_exists(modifier, socket_name):
         set_modifier_socket_value(
@@ -877,7 +882,7 @@ def create_decal_instance(context, source, width, height):
     return decal
 
 
-def sync_decal_projection(context, decal, *, subdivide_override=None, defer_update=False):
+def sync_decal_projection(context, decal, *, subdivide_override=None, defer_update=False, drag_preview=False):
     target = existing_decal_target(decal)
     if target is None:
         tag_realtime_projection_update(context, decal)
@@ -925,6 +930,7 @@ def sync_decal_projection(context, decal, *, subdivide_override=None, defer_upda
         offset,
         trim,
         projection_mode=mode,
+        drag_preview=drag_preview,
         cage=cage,
         triangulate=triangulate,
         backface=backface,

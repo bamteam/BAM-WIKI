@@ -12,7 +12,8 @@ from mathutils.geometry import tessellate_polygon
 from bpy_extras import view3d_utils
 
 from ..core.BAM_properties import DEFAULT_OVERLAY_DISTANCE, preference_default
-from ..modules.BAM_operator_constants import decal_footprint_center
+from ..modules.BAM_operator_constants import AXIS_Z_ADJUST_CAGE, PROP_TARGET, decal_footprint_center
+from .BAM_depth_guides import display_matrix, plane_corners, projection_guide_segments
 from ..shaders.BAM_sdf_shader import (
     SDF_LINE_FRAGMENT_SOURCE,
     SDF_ROUND_RECT_AA_PAD,
@@ -116,12 +117,13 @@ FRAME_LINE_WIDTH = 2.0
 FRAME_LINE_FEATHER = 2.0
 NORMAL_ARROW_COLOR = (0.18, 0.46, 1.0, 0.92)
 NORMAL_ARROW_LENGTH = 105.0
+NORMAL_ARROW_WORLD_LENGTH_FACTOR = 2.5  # Kept for clients of the public overlay facade.
 NORMAL_ARROW_LINE_WIDTH = 2.0
 NORMAL_ARROW_HEAD_LENGTH = 9.0
 NORMAL_ARROW_HEAD_HALF_WIDTH = 5.0
 NORMAL_ARROW_DASH_LENGTH = 10.0
 NORMAL_ARROW_GAP_LENGTH = 6.0
-NORMAL_ARROW_WORLD_LENGTH_FACTOR = 2.5
+PROJECTION_MISS_COLOR = (1.0, 0.49, 0.08, 0.96)
 HUD_OFFSET_X = 18.0
 HUD_OFFSET_Y = 20.0
 HUD_PADDING_X = 10.0
@@ -497,16 +499,13 @@ def overlay_distance_preference():
 
 
 def overlay_display_matrix(decal, overlay_distance=None):
-    matrix = decal.matrix_world.copy()
     if overlay_distance is None:
         overlay_distance = overlay_distance_preference()
     try:
         distance = float(overlay_distance)
     except (TypeError, ValueError):
         distance = DEFAULT_OVERLAY_DISTANCE
-    if abs(distance) <= EPSILON:
-        return matrix
-    return matrix @ Matrix.Translation((0.0, 0.0, distance))
+    return display_matrix(decal, distance, bpy.context.view_layer.depsgraph)
 
 
 def center_square_world_corners(matrix, width, height, size_factor=CENTER_FRAME_SIZE_FACTOR):
@@ -1602,17 +1601,7 @@ def remove_draw_handler(handle):
 
 
 def world_corners(decal, overlay_distance=None):
-    width = float(decal.get("bam_decalit_width", 1.0))
-    height = float(decal.get("bam_decalit_height", 1.0))
-    matrix = overlay_display_matrix(decal, overlay_distance=overlay_distance)
-    points = (
-        (-width * 0.5, -height * 0.5, 0.0),
-        (width * 0.5, -height * 0.5, 0.0),
-        (width * 0.5, height * 0.5, 0.0),
-        (-width * 0.5, height * 0.5, 0.0),
-    )
-    center_x, center_y = decal_footprint_center(decal, width, height)
-    return [matrix @ Vector((x + center_x, y + center_y, z)) for x, y, z in points]
+    return plane_corners(decal, overlay_display_matrix(decal, overlay_distance))
 
 
 def screen_corners(context, decal):
@@ -1627,44 +1616,58 @@ def screen_corners(context, decal):
     return corners
 
 
-def normal_arrow_screen_geometry(context, decal, corners=None):
+def _corner_arrow(corner, destination, direction, *, full=False):
+    """Keep the direction visible even if this probe missed or is very short."""
+    if direction is None or direction.length <= EPSILON:
+        return None
+    length = (destination - corner).dot(direction.normalized()) if destination is not None else NORMAL_ARROW_LENGTH
+    if full:
+        # Keep the tip at the measured point for typical drags. Long probes
+        # continue as a thin line to avoid drawing thousands of dashes.
+        length = min(length, 3.0 * NORMAL_ARROW_LENGTH)
+    elif length > NORMAL_ARROW_LENGTH:
+        excess = length - NORMAL_ARROW_LENGTH
+        length = NORMAL_ARROW_LENGTH + 48.0 * excess / (48.0 + excess)
+    length = max(24.0, length)
+    return normal_arrow_geometry(corner, corner + direction, length=length)
+
+
+def normal_arrow_screen_geometry(context, decal, corners=None, *, target=None, full=False, mode=None):
     region = context.region
     rv3d = context.space_data.region_3d
-    world_starts = world_corners(decal)
+    if target is None:
+        target = bpy.data.objects.get(decal.get(PROP_TARGET, ""))
+    if not target:
+        return ()
     if corners is None:
-        corners = []
-        for point in world_starts:
-            screen_point = view3d_utils.location_3d_to_region_2d(region, rv3d, point)
-            if screen_point is None:
-                return ()
-            corners.append(screen_point)
-    if len(corners) != 4:
+        corners = screen_corners(context, decal)
+    if not corners:
         return ()
 
-    matrix = overlay_display_matrix(decal)
-    normal = matrix.to_3x3() @ Vector((0.0, 0.0, -1.0))
-    if normal.length <= EPSILON:
-        return ()
-    normal.normalize()
-    width = abs(float(decal.get("bam_decalit_width", 1.0)))
-    height = abs(float(decal.get("bam_decalit_height", 1.0)))
-    sample_length = max(width, height, 0.25) * NORMAL_ARROW_WORLD_LENGTH_FACTOR
+    def project(point):
+        if point is None:
+            return None
+        pixel = view3d_utils.location_3d_to_region_2d(region, rv3d, point)
+        if pixel is not None and projected_overlay_points_drawable((pixel,), region.width, region.height):
+            return pixel
+        return None
 
-    arrows = []
-    for world_start, screen_start in zip(world_starts, corners):
-        projected_normal_point = view3d_utils.location_3d_to_region_2d(
-            region,
-            rv3d,
-            world_start + normal * sample_length,
-        )
-        if projected_normal_point is None:
-            continue
-        view_direction = view3d_utils.region_2d_to_vector_3d(region, rv3d, screen_start)
-        display_length = perspective_foreshortened_length(normal, view_direction, NORMAL_ARROW_LENGTH)
-        arrow = normal_arrow_geometry(screen_start, projected_normal_point, length=display_length)
-        if arrow is not None:
-            arrows.append(arrow)
-    return tuple(arrows)
+    guides = []
+    probes = projection_guide_segments(decal, target, context.view_layer.depsgraph, mode)
+    # Perspective-divide derivative along local -Z at each visible corner.
+    # Its direction is valid even if the projector origin is behind the eye.
+    axis = -decal.matrix_world.col[2].xyz.normalized()
+    clip = rv3d.perspective_matrix @ Vector((*axis, 0.0))
+    for corner, (start, contact, limit) in zip(corners, probes):
+        origin, hit = project(start), project(contact)
+        end = project(limit)
+        direction = Vector((
+            (clip.x + clip.w) * region.width * 0.5 - corner.x * clip.w,
+            (clip.y + clip.w) * region.height * 0.5 - corner.y * clip.w,
+        ))
+        arrow = _corner_arrow(corner, hit if hit is not None else end, direction, full=full)
+        guides.append((arrow, origin, hit, end, corner, contact is not None))
+    return guides
 
 
 def projected_overlay_points_drawable(points, region_width, region_height):
@@ -1813,13 +1816,18 @@ def find_axis_gizmo_hit(operator, context, mouse_coord):
     return axis_gizmo_hit(axis_gizmo(context, operator.preview), mouse_coord, mode=mode)
 
 
+def _control_side(corners, side_pairs, choose):
+    # Reprojecting a stationary frame during a depth drag introduces subpixel
+    # noise. Break near-ties in the same order as exactly equal sides.
+    lengths = [(corners[i] - corners[j]).length for i, j in side_pairs]
+    best = choose(lengths)
+    return next(pair for pair, length in zip(side_pairs, lengths) if abs(length - best) <= 0.25)
+
+
 def rotation_control_from_corners(corners):
     center = sum(corners, Vector((0.0, 0.0))) / 4.0
     side_pairs = ((2, 3), (1, 2), (0, 1), (3, 0))
-    side_start_index, side_end_index = max(
-        side_pairs,
-        key=lambda pair: (corners[pair[0]] - corners[pair[1]]).length,
-    )
+    side_start_index, side_end_index = _control_side(corners, side_pairs, max)
     side_start = corners[side_start_index]
     side_end = corners[side_end_index]
     side_mid = (side_start + side_end) * 0.5
@@ -1841,10 +1849,7 @@ def rotation_control_from_corners(corners):
 def flip_control_from_corners(corners):
     center = sum(corners, Vector((0.0, 0.0))) / 4.0
     side_pairs = ((1, 2), (3, 0), (2, 3), (0, 1))
-    side_start_index, side_end_index = min(
-        side_pairs,
-        key=lambda pair: (corners[pair[0]] - corners[pair[1]]).length,
-    )
+    side_start_index, side_end_index = _control_side(corners, side_pairs, min)
     side_start = corners[side_start_index]
     side_end = corners[side_end_index]
     side_mid = (side_start + side_end) * 0.5
@@ -2013,7 +2018,7 @@ def move_constraint_line(projection, matrix, axis, width, height):
 def _draw_move_constraint(shader, context, move):
     region = context.region
     line = move_constraint_line(
-        context.space_data.region_3d.perspective_matrix, move.matrix, move.axis, region.width, region.height,
+        context.space_data.region_3d.perspective_matrix, move.display, move.axis, region.width, region.height,
     )
     if line is None:
         return
@@ -2037,25 +2042,35 @@ def _draw_bbox_subdivision_guides(shader, corners):
     shader.bind()
 
 
-def _draw_normal_arrows(shader, arrows):
-    for arrow in arrows:
-        for dash_start, dash_end in dashed_line_segments(
-            arrow["start"],
-            arrow["end"],
-            dash_length=NORMAL_ARROW_DASH_LENGTH,
-            gap_length=NORMAL_ARROW_GAP_LENGTH,
-        ):
-            if not _draw_sdf_segment(
-                shader,
-                dash_start,
-                dash_end,
-                NORMAL_ARROW_COLOR,
-                NORMAL_ARROW_LINE_WIDTH,
-            ):
+def _draw_normal_arrows(shader, guides, full):
+    for arrow, origin, hit, end, corner, found in guides:
+        color = NORMAL_ARROW_COLOR if found else PROJECTION_MISS_COLOR
+        if full:
+            shader.bind()
+            finish = end if end is not None else hit
+            if finish is not None:
+                _draw_open_polyline(shader, (origin if origin is not None else corner, finish), (*color[:3], 0.55))
+            if origin is not None:
+                _draw_circle(shader, origin, 3.0, color)
+            if end is not None and found:
+                _draw_square(shader, end, 2.5, color)
+        if hit is not None and (not arrow or (hit - arrow["end"]).length > 1.0):
+            shader.bind()
+            _draw_circle(shader, hit, 3.5, color)
+        if not found and full and end is not None and (not arrow or (end - arrow["end"]).length > 1.0):
+            shader.bind()
+            for axis in (Vector((4, 4)), Vector((4, -4))):
+                _draw_open_polyline(shader, (end - axis, end + axis), color)
+        if not arrow:
+            shader.bind()
+            _draw_circle(shader, corner, 3.5, color)
+            continue
+        for a, b in dashed_line_segments(arrow["start"], arrow["end"], NORMAL_ARROW_DASH_LENGTH, NORMAL_ARROW_GAP_LENGTH):
+            if not _draw_sdf_segment(shader, a, b, color, NORMAL_ARROW_LINE_WIDTH):
                 shader.bind()
-                _draw_open_polyline(shader, (dash_start, dash_end), NORMAL_ARROW_COLOR)
+                _draw_open_polyline(shader, (a, b), color)
         shader.bind()
-        _draw_triangle(shader, arrow["head"], NORMAL_ARROW_COLOR)
+        _draw_triangle(shader, arrow["head"], color)
     shader.bind()
 
 
@@ -2413,10 +2428,11 @@ def carve_mask_screen_polygons(context, decal):
     if region is None or rv3d is None:
         return []
     polygons = []
+    matrix = overlay_display_matrix(decal)
     for local_polygon in carve_mask_local_polygons(decal):
         screen_polygon = []
         for local_point in local_polygon:
-            world_point = decal.matrix_world @ local_point
+            world_point = matrix @ local_point
             screen_point = view3d_utils.location_3d_to_region_2d(region, rv3d, world_point)
             if screen_point is None:
                 screen_polygon = []
@@ -2539,10 +2555,11 @@ def carve_decal_preview_screen_quads(context, decal, steps=CARVE_DECAL_PREVIEW_G
     if region is None or rv3d is None:
         return []
     quads = []
+    matrix = overlay_display_matrix(decal)
     for uv_quad in carve_decal_preview_grid_uv_quads(steps):
         points = []
         for uv in uv_quad:
-            world_point = decal.matrix_world @ _decal_local_point_from_uv(decal, uv)
+            world_point = matrix @ _decal_local_point_from_uv(decal, uv)
             screen_point = view3d_utils.location_3d_to_region_2d(region, rv3d, world_point)
             if screen_point is None:
                 points = []
@@ -2644,11 +2661,12 @@ def carve_decal_preview_mesh_screen_batches(context, decal):
         return []
     batches = []
     batch_indices = {}
+    matrix = overlay_display_matrix(decal)
     for triangle in carve_decal_preview_local_triangles(decal):
         points = []
         clip_ws = []
         for local_point in triangle["points"]:
-            world_point = decal.matrix_world @ local_point
+            world_point = matrix @ local_point
             screen_point = view3d_utils.location_3d_to_region_2d(region, rv3d, world_point)
             if screen_point is None:
                 points = []
@@ -2690,11 +2708,12 @@ def carve_decal_preview_grid_screen_batches(context, decal, steps=CARVE_DECAL_PR
     if not preview_quads:
         return []
     batch = _empty_texture_batch(image, tint, alpha_image, alpha_mode)
+    matrix = overlay_display_matrix(decal)
     for points, uv_quad in preview_quads:
         tri_points, tri_uvs = _quad_triangles(points, uv_quad)
         clip_ws = []
         for uv in uv_quad:
-            world_point = decal.matrix_world @ _decal_local_point_from_uv(decal, uv)
+            world_point = matrix @ _decal_local_point_from_uv(decal, uv)
             clip_ws.append(_clip_w_for_world_point(context, world_point))
         tri_clip_ws = _quad_triangle_values(clip_ws)
         batch["coords"].extend((point.x, point.y) for point in tri_points)
@@ -3042,8 +3061,22 @@ def _draw_overlay(operator, context):
         for head in control.get("heads", (control["head"],)):
             shader.bind()
             _draw_triangle(shader, head, color)
-    if should_draw_normal_arrows(guides_enabled):
-        _draw_normal_arrows(shader, normal_arrow_screen_geometry(context, operator.preview, corners))
+    depth_status = ""
+    if should_draw_normal_arrows(guides_enabled) and not getattr(operator, "_carve_mode", False):
+        adjusting = bool(
+            (getattr(operator, "_axis_drag_axis", None) == "Z"
+             and operator._axis_drag_z_adjust_mode == AXIS_Z_ADJUST_CAGE)
+            or "Z" in (getattr(operator, "_axis_drag_plane", None) or "")
+            or (hotkey_move and hotkey_move.axis == "Z")
+            or "C" in (getattr(operator, "_wheel_adjust_keys", None) or ())
+        )
+        guides = normal_arrow_screen_geometry(
+            context, operator.preview, corners, target=getattr(operator, "target", None), full=adjusting,
+            mode=getattr(operator, "_projection_mode", None),
+        )
+        _draw_normal_arrows(shader, guides, adjusting)
+        if adjusting and guides:
+            depth_status = f"  |  Corner hits {sum(g[-1] for g in guides)}/{len(guides)}"
     shader.bind()
     control = rotation_control_from_corners(corners)
     if not _draw_sdf_polyline(shader, [control["line_start"], control["line_end"]], frame_color, FRAME_LINE_WIDTH, closed=False):
@@ -3152,6 +3185,6 @@ def _draw_overlay(operator, context):
         hud_mouse,
         is_carve_mode=is_carve_mode,
     ):
-        _draw_cursor_hud(shader, hud_mouse, hud_text)
+        _draw_cursor_hud(shader, hud_mouse, hud_text + depth_status)
     handle = hovered_name if getattr(operator, "_is_locked", False) and not axis_tooltip_visible else None
     _draw_hover_tooltip(shader, operator, context, toolbar, hint_visible, handle)
