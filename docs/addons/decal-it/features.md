@@ -150,6 +150,22 @@ The color grid makes the UVs on the BAM-Fold decal visible. Watch the labeled ce
   </a>
 </figure>
 
+#### Surface UV Projection on Suzanne
+
+Target Topology adapts the decal’s UVs to the shape of the target mesh. This 360° view shows how a single decal wraps across Suzanne’s face, ears, and the back of the head.
+
+<figure class="bam-media-card">
+  <video controls autoplay loop muted playsinline preload="metadata" width="1040" height="880" aria-label="360-degree view of a decal wrapping around Suzanne">
+    <source :src="withBase('/videos/decal-it/suzanne-surface-uv-360.mp4')" type="video/mp4">
+    <img :src="withBase('/images/decal-it/suzanne-surface-uv-360.gif')" alt="A 360-degree view of Suzanne showing the same decal wrapping across the face, ears, and back of the head" width="880" height="744" loading="lazy" decoding="async">
+  </video>
+  <figcaption>
+    <a :href="withBase('/videos/decal-it/suzanne-surface-uv-360.mp4')">MP4</a>
+    ·
+    <a :href="withBase('/images/decal-it/suzanne-surface-uv-360.gif')">GIF</a>
+  </figcaption>
+</figure>
+
 ### Simple Mode
 
 Choose **Decal IT (Simple)** to project the source decal's own mesh. If the decal needs more geometry to follow a curve, raise **Surface → Subdivide** while checking the result on the target.
