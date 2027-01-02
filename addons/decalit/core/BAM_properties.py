@@ -812,7 +812,7 @@ def register():
     )
     bpy.types.Scene.bam_decalit_hide_new_backfaces = bpy.props.BoolProperty(
         name="Hide Backfaces on New Decals",
-        description="Make the reverse side transparent when confirming new decals. Keep library materials intact",
+        description="Make the back of a new decal transparent as soon as its preview touches a surface. The library material stays unchanged",
         default=True,
     )
     bpy.types.Scene.bam_decalit_fast_align_scale = bpy.props.BoolProperty(
