@@ -150,6 +150,13 @@ def _update_bundled_library_visibility(self, _context):
     BAM_decal_library.update_bundled_library_visibility()
 
 
+def _redraw_viewports(self, context):
+    for window in context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == 'VIEW_3D':
+                area.tag_redraw()
+
+
 class BAM_DECALIT_AddonPreferences(bpy.types.AddonPreferences):
     bl_idname = ADDON_PACKAGE
 
@@ -252,6 +259,12 @@ class BAM_DECALIT_AddonPreferences(bpy.types.AddonPreferences):
         step=25,
         precision=2,
     )
+    bam_decalit_show_quick_edit: bpy.props.BoolProperty(
+        name="Show Quick Edit Button",
+        description="Show an edit button beside the bounds of selected decals in the 3D Viewport",
+        default=True,
+        update=_redraw_viewports,
+    )
     bam_decalit_show_bundled_library: bpy.props.BoolProperty(
         name="Show BAM Test Logos",
         description="Show the built-in BAM TEST Logos collection in the Decal Library picker",
@@ -267,6 +280,7 @@ class BAM_DECALIT_AddonPreferences(bpy.types.AddonPreferences):
         checkbox_left = checkbox_row.column(align=True)
         checkbox_left.prop(self, "bam_decalit_default_guides")
         checkbox_left.prop(self, "bam_decalit_default_decals_trim")
+        checkbox_left.prop(self, "bam_decalit_show_quick_edit")
         checkbox_right = checkbox_row.column(align=True)
         checkbox_right.prop(self, "bam_decalit_default_triangulate")
         checkbox_right.prop(self, "bam_decalit_default_interactive_fast_preview")

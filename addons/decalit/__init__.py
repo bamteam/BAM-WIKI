@@ -24,6 +24,7 @@ from .modules import BAM_normal_update
 from .modules import BAM_placement_modal
 from .modules import BAM_atlas_edits, BAM_atlas_source, BAM_atlas_maker
 from .ui import BAM_atlas_ui, BAM_library_tooltip, BAM_ui
+from .overlay import BAM_quick_edit
 
 if _needs_reload:
     import importlib
@@ -59,6 +60,7 @@ if _needs_reload:
     BAM_atlas_ui = importlib.reload(BAM_atlas_ui)
     BAM_library_tooltip = importlib.reload(BAM_library_tooltip)
     BAM_ui = importlib.reload(BAM_ui)
+    BAM_quick_edit = importlib.reload(BAM_quick_edit)
 
 
 def register():
@@ -69,9 +71,11 @@ def register():
     BAM_atlas_maker.register()
     BAM_atlas_ui.register()
     BAM_ui.register()
+    BAM_quick_edit.register()
 
 
 def unregister():
+    BAM_quick_edit.unregister()
     BAM_ui.unregister()
     BAM_atlas_ui.unregister()
     BAM_atlas_maker.unregister()

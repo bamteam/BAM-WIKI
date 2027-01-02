@@ -2758,6 +2758,16 @@ class _BAMDecalitPlacementModalMixin:
                 pass
         self._preview_materials = None
         self._batch_previews = None
+        quick = getattr(self, "_quick_selection", None)
+        if quick and quick[0] == self.preview:
+            _, previous, selection = quick
+            objects = context.view_layer.objects
+            for obj in selection:
+                if objects.get(obj.name) == obj:
+                    obj.select_set(True)
+            if restore_existing and previous and objects.get(previous.name) == previous:
+                objects.active = previous
+        self._quick_selection = None
         self._sidebar_batch = ()
         self.preview = None
         self.source = None
