@@ -41,6 +41,7 @@ from ..projection.BAM_projection_nodes import (
     NORMAL_TRANSFER_BACKEND_PROP,
     NORMAL_TRANSFER_MIX_MODE_DEFAULT,
     NORMAL_TRANSFER_MIX_MODE_PROP,
+    PROJECTION_MODE_FAST,
     PROJECTION_MODE_PROP,
     PROJECTION_MODE_TARGET,
     PROJECTION_MODE_VOLUME,
@@ -250,6 +251,10 @@ def cleanup_orphan_decal_data_helpers(scene=None):
 
 
 def _set_decal_flip_socket(decal, socket_name, value):
+    # Simple and transient ray groups use the same socket IDs for BackFace
+    # and Preview Range. Their flips already live in the source mesh.
+    if projection_mode_from_decal(decal) == PROJECTION_MODE_FAST:
+        return
     modifier = decal.modifiers.get(MODIFIER_NAME) if decal is not None else None
     if modifier is not None and modifier_socket_exists(modifier, socket_name):
         set_modifier_socket_value(
@@ -463,6 +468,156 @@ def _decal_footprint_overlaps(decal, other):
     )
 
 
+_HIDE_BACKS = "BAM Hide Backfaces"  # Shader input must survive Bake.
+_PENDING_BACKS = "bam_decalit_pending_backfaces"
+_BACK_SOURCE = "bam_decalit_backface_source"
+_DEPTH_SOURCE = "bam_decalit_depth_source"
+
+
+def _backface_shader(output):
+    """Recognize the standard Geometry.Backfacing → Mix(original, transparent) wiring."""
+    surface = output.inputs["Surface"]
+    if not surface.is_linked:
+        return None
+    mix = surface.links[0].from_node
+    if mix.type != "MIX_SHADER" or mix.mute or not all(s.is_linked for s in mix.inputs):
+        return None
+    if mix.inputs[2].links[0].from_node.type != "BSDF_TRANSPARENT":
+        return None
+    factor = mix.inputs[0].links[0].from_socket
+    if factor.node.type == "NEW_GEOMETRY" and factor.name == "Backfacing":
+        return mix
+    if factor.node.get(_HIDE_BACKS):
+        return mix
+    return None
+
+
+def _surface_outputs(material):
+    tree = material.node_tree if material else None
+    return [n for n in tree.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output
+            and n.inputs["Surface"].is_linked] if tree else []
+
+
+def decal_hides_backfaces(decal):
+    outputs = [out for slot in decal.material_slots for out in _surface_outputs(slot.material)]
+    if not outputs:
+        return False
+    for output in outputs:
+        mix = _backface_shader(output)
+        if not mix:
+            return False
+        if mix.inputs[0].links[0].from_node.get(_HIDE_BACKS) and not decal.get(_HIDE_BACKS):
+            return False
+    return True
+
+
+def _managed_backfaces(material):
+    outputs = _surface_outputs(material)
+    return bool(outputs) and all(
+        (mix := _backface_shader(out)) and mix.inputs[0].links[0].from_node.get(_HIDE_BACKS)
+        for out in outputs
+    )
+
+
+def _one_sided_material(material, created, fallback=None):
+    """Keep source graphs intact. A per-object attribute controls shared instances."""
+    if _managed_backfaces(material):
+        return material
+    if material and material.node_tree and not _surface_outputs(material):
+        return material
+    # ID references survive renaming and reopening. Never match by texture or name.
+    origin = material or fallback
+    if origin:
+        reusable = None
+        for existing in bpy.data.materials:
+            if (existing.library is None and existing.get(_BACK_SOURCE) == origin
+                    and _managed_backfaces(existing)):
+                if existing.get(_DEPTH_SOURCE) and existing.surface_render_method == "DITHERED":
+                    return existing
+                if reusable is None:
+                    reusable = existing
+        if reusable:
+            return reusable
+    result = material.copy() if material else bpy.data.materials.new("Decal")
+    if _DEPTH_SOURCE in result:
+        del result[_DEPTH_SOURCE]
+    created.add(result)
+    if origin:
+        result[_BACK_SOURCE] = origin
+    result.use_fake_user = False
+    result.name = unique_decal_name(bpy.data.materials, f"{decal_name(result.name)}_Decal", owner=result)
+    if not result.node_tree:
+        result.use_nodes = True
+    tree = result.node_tree
+    for output in _surface_outputs(result):
+        mix = _backface_shader(output)
+        if mix and mix.inputs[0].links[0].from_node.get(_HIDE_BACKS):
+            continue
+        if mix:
+            back = mix.inputs[0].links[0].from_socket
+        else:
+            source = output.inputs["Surface"].links[0].from_socket
+            x, y = output.location_absolute
+            output.location.x += 700
+            mix = tree.nodes.new("ShaderNodeMixShader")
+            mix.location = (x + 465, y)
+            transparent = tree.nodes.new("ShaderNodeBsdfTransparent")
+            transparent.location = (x + 225, y - 140)
+            geo = tree.nodes.new("ShaderNodeNewGeometry")
+            geo.location = (x, y + 420)
+            back = geo.outputs["Backfacing"]
+            tree.links.new(source, mix.inputs[1])
+            tree.links.new(transparent.outputs[0], mix.inputs[2])
+            tree.links.new(mix.outputs[0], output.inputs["Surface"])
+        x, y = mix.location_absolute
+        control = tree.nodes.new("ShaderNodeAttribute")
+        control.attribute_type = "OBJECT"
+        control.attribute_name = _HIDE_BACKS
+        control.location = (x - 465, y + 165)
+        gate = tree.nodes.new("ShaderNodeMath")
+        gate.operation = "MULTIPLY"
+        gate.label = "Hide Backfaces"
+        gate[_HIDE_BACKS] = True
+        gate.location = (x - 230, y + 300)
+        tree.links.new(back, gate.inputs[0])
+        tree.links.new(control.outputs["Fac"], gate.inputs[1])
+        tree.links.new(gate.outputs[0], mix.inputs[0])
+    return result
+
+
+def set_decal_backfaces(decals, hide):
+    replacements = {}
+    created = set()
+
+    def convert(material):
+        if material not in replacements:
+            replacements[material] = _one_sided_material(material, created)
+        return replacements[material]
+
+    for decal in decals:
+        if not decal.data.materials:
+            if decal.data.users > 1 or not decal.data.is_editable:
+                decal.data = decal.data.copy()
+            source = bpy.data.objects.get(decal.get(PROP_SOURCE, ""))
+            decal.data.materials.append(_one_sided_material(None, created, source.data if source else None))
+        decal[_HIDE_BACKS] = float(hide)
+        decal.update_tag()
+    _remap_decal_materials(decals, convert, include_empty=True)
+    return created
+
+
+def finish_decal_materials(scene, decals):
+    """Prepare pending instances once, before the first projected mesh is built."""
+    pending = [obj for obj in decals if obj.get(_PENDING_BACKS)]
+    created = set()
+    if pending and scene.bam_decalit_hide_new_backfaces:
+        created = set_decal_backfaces(pending, True)
+    for obj in pending:
+        del obj[_PENDING_BACKS]
+    return created
+
+
+
 def _use_depth_sorted_decal_materials(decals):
     """Give overlapping decals depth-tested alpha without editing library materials."""
     replacements = {}
@@ -471,7 +626,13 @@ def _use_depth_sorted_decal_materials(decals):
         if material is None or material.surface_render_method != "BLENDED":
             return material
         if material not in replacements:
+            for existing in bpy.data.materials:
+                if (existing.library is None and existing.get(_DEPTH_SOURCE) == material
+                        and existing.surface_render_method == "DITHERED"):
+                    replacements[material] = existing
+                    return existing
             replacement = material.copy()
+            replacement[_DEPTH_SOURCE] = material
             replacement.name = unique_decal_name(
                 bpy.data.materials, f"{decal_name(material.name)}_DepthSorted", owner=replacement,
             )
@@ -480,6 +641,10 @@ def _use_depth_sorted_decal_materials(decals):
             replacements[material] = replacement
         return replacements[material]
 
+    _remap_decal_materials(decals, depth_sorted)
+
+
+def _remap_decal_materials(decals, convert, *, include_empty=False):
     for decal in decals:
         if not decal.is_editable:
             continue
@@ -491,11 +656,16 @@ def _use_depth_sorted_decal_materials(decals):
 
         for obj in mesh_objects:
             mesh = obj.data
-            material_updates = {
-                index: depth_sorted(material)
-                for index, material in enumerate(mesh.materials)
-                if material is not None and material.surface_render_method == "BLENDED"
-            }
+            if include_empty and obj != decal and not mesh.materials and decal.data.materials:
+                if mesh.users > 1 or not mesh.is_editable:
+                    obj.data = mesh = mesh.copy()
+                mesh.materials.append(decal.data.materials[0])
+            material_updates = {}
+            for index, material in enumerate(mesh.materials):
+                if material is not None or include_empty:
+                    replacement = convert(material)
+                    if replacement != material:
+                        material_updates[index] = replacement
             if material_updates:
                 if mesh.users > 1 or not mesh.is_editable:
                     old_name = mesh.name
@@ -506,14 +676,14 @@ def _use_depth_sorted_decal_materials(decals):
                 mesh.update_tag()
             for slot in obj.material_slots:
                 if slot.link == "OBJECT" and slot.material is not None:
-                    material = depth_sorted(slot.material)
+                    material = convert(slot.material)
                     if material != slot.material:
                         slot.material = material
 
         modifier = decal.modifiers.get(MODIFIER_NAME)
         if modifier is not None and projection_mode_from_decal(decal) in {PROJECTION_MODE_TARGET, PROJECTION_MODE_VOLUME}:
             material = modifier_socket_value(modifier, SOCKET_DECAL_MATERIAL, None)
-            replacement = depth_sorted(material)
+            replacement = convert(material) if material else (decal.data.materials[0] if include_empty and decal.data.materials else None)
             if replacement != material:
                 set_modifier_socket_value(modifier, SOCKET_DECAL_MATERIAL, replacement)
                 decal.update_tag(refresh={"OBJECT", "DATA"})
@@ -669,6 +839,7 @@ def create_decal_instance(context, source, width, height):
     decal.hide_render = False
     disable_decal_shadow_visibility(decal)
     decal[PROP_SOURCE] = source.name
+    decal[_PENDING_BACKS] = True
     decal[PROP_PREVIEW] = True
     decal[PROJECTION_MODE_PROP] = DEFAULT_PROJECTION_MODE
     decal[BAM_DECAL_FLIP_X_PROP] = False
@@ -711,7 +882,7 @@ def create_decal_instance(context, source, width, height):
     return decal
 
 
-def sync_decal_projection(context, decal, *, subdivide_override=None, defer_update=False):
+def sync_decal_projection(context, decal, *, subdivide_override=None, defer_update=False, drag_preview=False):
     target = existing_decal_target(decal)
     if target is None:
         tag_realtime_projection_update(context, decal)
@@ -759,6 +930,7 @@ def sync_decal_projection(context, decal, *, subdivide_override=None, defer_upda
         offset,
         trim,
         projection_mode=mode,
+        drag_preview=drag_preview,
         cage=cage,
         triangulate=triangulate,
         backface=backface,
@@ -795,6 +967,8 @@ def replace_decal_source(context, decal, source):
     decal[BAM_DECAL_FLIP_X_PROP] = False
     decal[BAM_DECAL_FLIP_Y_PROP] = False
     set_decal_dimensions(decal, width, height)
+    if decal.get(_HIDE_BACKS):
+        set_decal_backfaces([decal], True)
     sync_decal_projection(context, decal)
 
     if old_mesh is not None and old_mesh.users == 0 and old_mesh.name in bpy.data.meshes:

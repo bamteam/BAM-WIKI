@@ -5,7 +5,11 @@ from .BAM_volume_projection_nodes import build_volume_projection_node_group
 
 NODE_GROUP_NAME = "BAM_Decalit_Project_To_Surface"
 FAST_NODE_GROUP_NAME = NODE_GROUP_NAME
+PREVIEW_GROUP_NAME = "BAM_Decalit_Drag_Preview"
+PATCH_PREVIEW_GROUP_NAME = "BAM_Decalit_Patch_Preview"
+DRAG_PREVIEW_VERSION = 2
 TARGET_NODE_GROUP_NAME = "BAM_Decalit_Target_Topology_Project"
+CONTACT_GROUP_NAME = TARGET_NODE_GROUP_NAME + "_Contact"
 VOLUME_NODE_GROUP_NAME = "BAM_Decalit_Volume_Project"
 NODE_GROUP_VERSION = 34
 FAST_NODE_GROUP_VERSION = 35
@@ -13,7 +17,9 @@ MODIFIER_NAME = "BAM Decalit Projection"
 DATA_TRANSFER_MODIFIER_NAME = "BAM Decalit Normal Transfer"
 NORMAL_TRANSFER_NODE_MODIFIER_NAME = "BAM Decalit Normal Transfer (Geometry Nodes)"
 NORMAL_TRANSFER_NODE_GROUP_PREFIX = "BAM_Decalit_Normal_Transfer"
-NORMAL_TRANSFER_NODE_GROUP_VERSION = 1
+NORMAL_TRANSFER_NODE_GROUP_VERSION = 3
+CONTACT_POSITION_ATTRIBUTE = "bam_decalit_contact_position"
+NORMAL_SAMPLE_INSET = 0.001
 NORMAL_TRANSFER_BACKEND_PROP = "bam_decalit_normal_transfer_backend"
 NORMAL_TRANSFER_BACKEND_MODIFIER = "MODIFIER"
 NORMAL_TRANSFER_BACKEND_GEOMETRY_NODES = "GEOMETRY_NODES"
@@ -79,6 +85,7 @@ SOCKET_FAST_MOVE_X = "Socket_8"
 SOCKET_FAST_MOVE_Y = "Socket_9"
 SOCKET_FAST_MOVE_Z = "Socket_10"
 SOCKET_FAST_BACKFACE = "Socket_11"
+SOCKET_PREVIEW_RANGE = "Socket_12"
 BAM_DECAL_TARGET_PROP = "bam_decalit_target"
 AUTO_OFFSET_PROP = "bam_decalit_auto_offset"
 AUTO_OFFSET_MIN_PROP = "_bam_decalit_auto_offset_min"
@@ -348,7 +355,52 @@ def _new_frame(nodes, label, location):
     return frame
 
 
-def _build_fast_projection_node_group(node_group):
+def _target_local_raycast(nodes, links, inputs, raycast, position, relative):
+    """Keep the target mesh and its acceleration structure in object space."""
+    def transform(kind, value, matrix, x, y):
+        node = nodes.new(kind)
+        node.location = (x, y)
+        links.new(value, node.inputs[0])
+        links.new(matrix, node.inputs["Transform"])
+        return node.outputs[0]
+
+    original = nodes.new("GeometryNodeObjectInfo")
+    original.transform_space = "ORIGINAL"
+    original.location = (-750, -620)
+    links.new(inputs["Target"], original.inputs["Object"])
+    links.new(original.outputs["Geometry"], raycast.inputs["Target Geometry"])
+    inverse = nodes.new("FunctionNodeInvertMatrix")
+    inverse.location = (-750, -1050)
+    links.new(relative, inverse.inputs["Matrix"])
+    to_target = inverse.outputs["Matrix"]
+    point = transform("FunctionNodeTransformPoint", position, to_target, -460, -570)
+    links.new(point, raycast.inputs["Source Position"])
+    axis = nodes.new("FunctionNodeTransformDirection")
+    axis.location = (-460, -780)
+    axis.inputs["Direction"].default_value = (0, 0, -1)
+    links.new(to_target, axis.inputs["Transform"])
+    links.new(axis.outputs[0], raycast.inputs["Ray Direction"])
+    length = nodes.new("ShaderNodeVectorMath")
+    length.location = (-200, -790)
+    length.operation = "LENGTH"
+    links.new(axis.outputs[0], length.inputs[0])
+    distance = _new_math_node(nodes, "MULTIPLY", (20, -810))
+    links.new(length.outputs["Value"], distance.inputs[0])
+    links.new(inputs["Preview Range"], distance.inputs[1])
+    links.new(distance.outputs[0], raycast.inputs["Ray Length"])
+    hit = transform("FunctionNodeTransformPoint", raycast.outputs["Hit Position"], relative, 320, -980)
+    transpose = nodes.new("FunctionNodeTransposeMatrix")
+    transpose.location = (-230, -1080)
+    links.new(to_target, transpose.inputs["Matrix"])
+    normal = transform("FunctionNodeTransformDirection", raycast.outputs["Hit Normal"], transpose.outputs[0], 310, -1200)
+    unit = nodes.new("ShaderNodeVectorMath")
+    unit.operation = "NORMALIZE"
+    unit.location = (550, -1190)
+    links.new(normal, unit.inputs[0])
+    return hit, unit.outputs[0]
+
+
+def _build_fast_projection_node_group(node_group, *, preview=False):
     node_group.interface.clear()
     node_group.nodes.clear()
 
@@ -367,6 +419,8 @@ def _build_fast_projection_node_group(node_group):
     move_y_socket = _new_socket(node_group, "Move Y", "INPUT", "NodeSocketFloat")
     move_z_socket = _new_socket(node_group, "Move Z", "INPUT", "NodeSocketFloat")
     backface_socket = _new_socket(node_group, "BackFace", "INPUT", "NodeSocketBool")
+    if preview:
+        _set_default(_new_socket(node_group, "Preview Range", "INPUT", "NodeSocketFloat"), 1000.0)
     _set_default(level_socket, 3)
     _set_default(offset_socket, 0.002)
     _set_default(trim_socket, False)
@@ -479,10 +533,21 @@ def _build_fast_projection_node_group(node_group):
     links.new(source_normal.outputs["Normal"], projected_normal.inputs["False"])
     links.new(capture_hits.outputs["Hit Normal"], projected_normal.inputs["True"])
 
+    projected = set_position.outputs["Geometry"]
+    if preview:
+        # Split after the raycast but before trimming. At the silhouette one
+        # triangle of a quad can still be valid when the fourth ray misses.
+        split = nodes.new("GeometryNodeTriangulate")
+        split.location = (1690, 90)
+        split.inputs["Quad Method"].default_value = "Shortest Diagonal"
+        links.new(projected, split.inputs["Mesh"])
+        links.new(group_input.outputs["Trim Misses"], split.inputs["Selection"])
+        projected = split.outputs["Mesh"]
+
     flip_faces = _flip_faces_against_reference(
         nodes,
         links,
-        set_position.outputs["Geometry"],
+        projected,
         projected_normal.outputs["Output"],
         (1980.0, 90.0),
     )
@@ -510,22 +575,28 @@ def _build_fast_projection_node_group(node_group):
     links.new(group_input.outputs["Carve Mask"], carve_switch.inputs["Switch"])
     links.new(subdivide.outputs["Mesh"], carve_switch.inputs["False"])
     links.new(carve_boolean.outputs["Mesh"], carve_switch.inputs["True"])
-    links.new(object_info.outputs["Geometry"], raycast.inputs["Target Geometry"])
-    links.new(position.outputs["Position"], raycast.inputs["Source Position"])
-    links.new(raycast.outputs["Hit Normal"], front_face_dot.inputs[0])
+    if preview:
+        hit_position, hit_normal = _target_local_raycast(
+            nodes, links, group_input.outputs, raycast, position.outputs["Position"], object_info.outputs["Transform"]
+        )
+    else:
+        links.new(object_info.outputs["Geometry"], raycast.inputs["Target Geometry"])
+        links.new(position.outputs["Position"], raycast.inputs["Source Position"])
+        hit_position, hit_normal = raycast.outputs["Hit Position"], raycast.outputs["Hit Normal"]
+    links.new(hit_normal, front_face_dot.inputs[0])
     links.new(front_face_dot.outputs["Value"], _compare_input(front_face, 0))
     links.new(front_face.outputs["Result"], backface_or_front.inputs[0])
     links.new(group_input.outputs["BackFace"], backface_or_front.inputs[1])
     links.new(raycast.outputs["Is Hit"], valid_hit.inputs[0])
     links.new(backface_or_front.outputs[0], valid_hit.inputs[1])
-    links.new(raycast.outputs["Hit Normal"], offset_scale.inputs["Vector"])
+    links.new(hit_normal, offset_scale.inputs["Vector"])
     links.new(group_input.outputs["Offset"], offset_scale.inputs["Scale"])
-    links.new(raycast.outputs["Hit Position"], add_offset.inputs[0])
+    links.new(hit_position, add_offset.inputs[0])
     links.new(offset_scale.outputs["Vector"], add_offset.inputs[1])
     links.new(carve_switch.outputs["Output"], capture_hits.inputs["Geometry"])
     links.new(valid_hit.outputs[0], capture_hits.inputs["Valid Hit"])
     links.new(add_offset.outputs["Vector"], capture_hits.inputs["Projected Position"])
-    links.new(raycast.outputs["Hit Normal"], capture_hits.inputs["Hit Normal"])
+    links.new(hit_normal, capture_hits.inputs["Hit Normal"])
     links.new(capture_hits.outputs["Geometry"], set_position.inputs["Geometry"])
     links.new(capture_hits.outputs["Valid Hit"], set_position.inputs["Selection"])
     links.new(capture_hits.outputs["Projected Position"], set_position.inputs["Position"])
@@ -541,7 +612,74 @@ def _build_fast_projection_node_group(node_group):
     node_group["bam_decalit_version"] = FAST_NODE_GROUP_VERSION
 
 
-def _build_target_topology_node_group(node_group):
+def _split_folded_faces(nodes, links, geometry):
+    """Split crossed offset quads so Flip Faces can orient each facet independently."""
+    frame = _new_frame(nodes, "Check winding after Offset", (1300, -1400))
+
+    def make(kind, x, y):
+        node = nodes.new(kind)
+        node.parent = frame
+        node.location = (x, y)
+        return node
+
+    def vector(op, a, b, x, y):
+        node = make("ShaderNodeVectorMath", x, y)
+        node.operation = op
+        links.new(a, node.inputs[0])
+        links.new(b, node.inputs[1])
+        return node.outputs["Value" if op == "DOT_PRODUCT" else "Vector"]
+
+    position = make("GeometryNodeInputPosition", 0, 180).outputs[0]
+
+    def edge(step, y):
+        corner = make("GeometryNodeOffsetCornerInFace", 0, y)
+        corner.inputs["Offset"].default_value = step
+        sample = make("GeometryNodeFieldAtIndex", 200, y)
+        sample.domain = "CORNER"
+        sample.data_type = "FLOAT_VECTOR"
+        links.new(corner.outputs[0], sample.inputs["Index"])
+        links.new(position, sample.inputs["Value"])
+        return vector("SUBTRACT", sample.outputs[0], position, 400, y)
+
+    cross = vector("CROSS_PRODUCT", edge(1, 0), edge(-1, -260), 600, 0)
+    normal = make("GeometryNodeInputNormal", 400, 260)
+    face = make("GeometryNodeFieldOnDomain", 600, 260)
+    face.domain = "FACE"
+    face.data_type = "FLOAT_VECTOR"
+    links.new(normal.outputs[0], face.inputs[0])
+    dot = vector("DOT_PRODUCT", cross, face.outputs[0], 800, 0)
+    reversed_corner = make("ShaderNodeMath", 1000, 0)
+    reversed_corner.operation = "LESS_THAN"
+    reversed_corner.inputs[1].default_value = 0.0
+    links.new(dot, reversed_corner.inputs[0])
+    corners = make("GeometryNodeFieldOnDomain", 1200, 0)
+    corners.domain = "CORNER"
+    corners.data_type = "FLOAT"
+    links.new(reversed_corner.outputs[0], corners.inputs[0])
+    # Two reversed turns indicate a crossed quad. One is a valid concave quad.
+    crossed = make("ShaderNodeMath", 1400, 0)
+    crossed.operation = "GREATER_THAN"
+    crossed.inputs[1].default_value = 0.375
+    links.new(corners.outputs[0], crossed.inputs[0])
+    # The corner flag is averaged on the face domain (1/4 vs 2/4).
+    neighbors = make("GeometryNodeInputMeshFaceNeighbors", 1200, 300)
+    quad = make("FunctionNodeCompare", 1400, 300)
+    quad.data_type = "INT"
+    quad.operation = "EQUAL"
+    links.new(neighbors.outputs["Vertex Count"], _compare_input(quad, 0))
+    _compare_input(quad, 1).default_value = 4
+    selection = make("FunctionNodeBooleanMath", 1600, 0)
+    selection.operation = "AND"
+    links.new(quad.outputs[0], selection.inputs[0])
+    links.new(crossed.outputs[0], selection.inputs[1])
+    split = make("GeometryNodeTriangulate", 1800, 0)
+    links.new(geometry, split.inputs["Mesh"])
+    links.new(selection.outputs[0], split.inputs["Selection"])
+    return split.outputs["Mesh"]
+
+
+
+def _target_topology_interface(node_group):
     node_group.interface.clear()
     node_group.nodes.clear()
 
@@ -578,6 +716,68 @@ def _build_target_topology_node_group(node_group):
     _set_default(move_z_socket, 0.0)
     _set_default(backface_socket, False)
 
+
+def is_patch_preview(group):
+    return (group is not None and group.bl_idname == "GeometryNodeTree"
+            and group.get("bam_decalit_patch_preview") == DRAG_PREVIEW_VERSION
+            and group.get("bam_decalit_mode") == PROJECTION_MODE_TARGET
+            and group.get("bam_decalit_version") == NODE_GROUP_VERSION)
+
+
+def _patch_preview_group():
+    # On first drop, delay building the full carve/UV/fold graph until release.
+    # The preview already supplies clipped triangles, UVs and contact positions.
+    group = bpy.data.node_groups.get(PATCH_PREVIEW_GROUP_NAME)
+    if group is not None:
+        if is_patch_preview(group):
+            return group
+        for candidate in bpy.data.node_groups:
+            if is_patch_preview(candidate):
+                return candidate
+    group = bpy.data.node_groups.new(PATCH_PREVIEW_GROUP_NAME, "GeometryNodeTree")
+    _target_topology_interface(group)
+    nodes, links = group.nodes, group.links
+    inputs = nodes.new("NodeGroupInput")
+    inputs.location = (-650, 200)
+    target = nodes.new("GeometryNodeObjectInfo")
+    target.location = (-400, 200)
+    target.transform_space = "RELATIVE"
+    target.inputs["As Instance"].default_value = False
+    links.new(inputs.outputs["Target"], target.inputs["Object"])
+    vector = nodes.new("GeometryNodeInputNamedAttribute")
+    vector.location = (-400, -120)
+    vector.data_type = "FLOAT_VECTOR"
+    vector.inputs["Name"].default_value = OFFSET_VECTOR_ATTRIBUTE
+    scale = nodes.new("ShaderNodeVectorMath")
+    scale.location = (-140, -120)
+    scale.operation = "SCALE"
+    links.new(vector.outputs["Attribute"], scale.inputs["Vector"])
+    links.new(inputs.outputs["Offset"], scale.inputs["Scale"])
+    position = nodes.new("GeometryNodeSetPosition")
+    position.location = (80, 200)
+    links.new(target.outputs["Geometry"], position.inputs["Geometry"])
+    links.new(scale.outputs["Vector"], position.inputs["Offset"])
+    output = nodes.new("NodeGroupOutput")
+    output.location = (350, 200)
+    links.new(position.outputs["Geometry"], output.inputs["Geometry"])
+    group["bam_decalit_mode"] = PROJECTION_MODE_TARGET
+    group["bam_decalit_version"] = NODE_GROUP_VERSION
+    group["bam_decalit_patch_preview"] = DRAG_PREVIEW_VERSION
+    return group
+
+
+def bind_patch_preview(decal, patch):
+    modifier = decal.modifiers.get(MODIFIER_NAME)
+    if modifier is None:
+        modifier = decal.modifiers.new(MODIFIER_NAME, "NODES")
+    modifier.node_group = _patch_preview_group()
+    set_modifier_socket_value(modifier, SOCKET_TARGET, patch)
+    decal[PROJECTION_MODE_PROP] = PROJECTION_MODE_TARGET
+    return modifier
+
+
+def _build_target_topology_node_group(node_group, *, contact=False, guard_folds=True):
+    _target_topology_interface(node_group)
     nodes = node_group.nodes
     links = node_group.links
 
@@ -692,10 +892,14 @@ def _build_target_topology_node_group(node_group):
     offset_scale.location = (1260.0, -80.0)
     set_position = nodes.new("GeometryNodeSetPosition")
     set_position.location = (1460.0, 220.0)
+    displaced = set_position.outputs["Geometry"]
+    if contact and guard_folds:
+        displaced = _split_folded_faces(nodes, links, displaced)
+        node_group["bam_decalit_fold_guard"] = True
     flip_faces = _flip_faces_against_reference(
         nodes,
         links,
-        set_position.outputs["Geometry"],
+        displaced,
         offset_vector_switch.outputs["Output"],
         (1660.0, 220.0),
     )
@@ -771,13 +975,110 @@ def _build_target_topology_node_group(node_group):
     links.new(offset_vector.outputs["Attribute"], offset_vector_switch.inputs["True"])
     links.new(offset_vector_switch.outputs["Output"], offset_scale.inputs["Vector"])
     links.new(group_input.outputs["Offset"], offset_scale.inputs["Scale"])
-    links.new(store_uv.outputs["Geometry"], set_position.inputs["Geometry"])
+    projected = store_uv.outputs["Geometry"]
+    if contact:
+        # Capture after clipping and carve, while corners still lie on the target.
+        point = nodes.new("GeometryNodeInputPosition")
+        point.location = (200.0, -650.0)
+        point.parent = uv_store_frame
+        store = nodes.new("GeometryNodeStoreNamedAttribute")
+        store.location = (420.0, -560.0)
+        store.parent = uv_store_frame
+        store.domain = "POINT"
+        store.data_type = "FLOAT_VECTOR"
+        store.inputs["Name"].default_value = CONTACT_POSITION_ATTRIBUTE
+        links.new(projected, store.inputs["Geometry"])
+        links.new(point.outputs["Position"], store.inputs["Value"])
+        projected = store.outputs["Geometry"]
+    links.new(projected, set_position.inputs["Geometry"])
     links.new(offset_scale.outputs["Vector"], set_position.inputs["Offset"])
     links.new(flip_faces.outputs["Mesh"], set_normals.inputs["Mesh"])
     links.new(normal.outputs["Normal"], set_normals.inputs["Custom Normal"])
     links.new(set_normals.outputs["Mesh"], group_output.inputs["Geometry"])
     node_group["bam_decalit_version"] = NODE_GROUP_VERSION
     node_group["bam_decalit_mode"] = PROJECTION_MODE_TARGET
+
+
+def _is_contact_projection(group):
+    return bool(
+        group is not None
+        and group.bl_idname == "GeometryNodeTree"
+        and group.get("bam_decalit_contact_projection")
+        and group.get("bam_decalit_mode") == PROJECTION_MODE_TARGET
+        and group.get("bam_decalit_version") == NODE_GROUP_VERSION
+        and (group.name == CONTACT_GROUP_NAME or group.name.startswith(CONTACT_GROUP_NAME + "."))
+    )
+
+
+def _matches_projection_group(group, mode):
+    return group is not None and not is_patch_preview(group) and (
+        group.name == node_group_name_for_mode(mode)
+        or (mode == PROJECTION_MODE_FAST and _is_drag_preview(group))
+        or (mode == PROJECTION_MODE_TARGET and _is_contact_projection(group))
+    )
+
+
+def _is_drag_preview(group):
+    return bool(
+        group is not None and group.bl_idname == "GeometryNodeTree"
+        and group.get("bam_decalit_mode") == PROJECTION_MODE_FAST
+        and group.get("bam_decalit_drag_preview") == DRAG_PREVIEW_VERSION
+        and group.get("bam_decalit_version") == FAST_NODE_GROUP_VERSION
+    )
+
+
+def _drag_preview_group():
+    group = bpy.data.node_groups.get(PREVIEW_GROUP_NAME)
+    if group is not None:
+        if _is_drag_preview(group):
+            return group
+        for candidate in bpy.data.node_groups:
+            if _is_drag_preview(candidate):
+                return candidate
+    group = bpy.data.node_groups.new(PREVIEW_GROUP_NAME, "GeometryNodeTree")
+    _build_fast_projection_node_group(group, preview=True)
+    group["bam_decalit_drag_preview"] = DRAG_PREVIEW_VERSION
+    return group
+
+
+def _sync_preview_range(modifier, cage, trim):
+    # Match the final clipping prism. Untrimmed misses stay on the source
+    # plane, so retain Simple's full ray length when trimming is disabled.
+    distance = max(float(cage) * 2.0, 0.001) if trim and cage is not None else 1000.0
+    if not _modifier_socket_float_matches(modifier, SOCKET_PREVIEW_RANGE, distance):
+        set_modifier_socket_value(modifier, SOCKET_PREVIEW_RANGE, distance)
+
+
+def _current_contact_projection(group):
+    return _is_contact_projection(group) and group.get("bam_decalit_fold_guard", False)
+
+
+def _ensure_contact_projection():
+    group = bpy.data.node_groups.get(CONTACT_GROUP_NAME)
+    if _current_contact_projection(group):
+        return group
+    if group is not None:
+        # Blender appends a number when the name belongs to an unrelated tree.
+        for candidate in bpy.data.node_groups:
+            if _current_contact_projection(candidate):
+                return candidate
+    group = bpy.data.node_groups.new(CONTACT_GROUP_NAME, "GeometryNodeTree")
+    _build_target_topology_node_group(group, contact=True)
+    group["bam_decalit_contact_projection"] = True
+    return group
+
+
+def _sync_contact_projection(modifier, enabled):
+    """Switch only this modifier. Legacy scenes can share the same projection across backends."""
+    group = getattr(modifier, "node_group", None)
+    if not _matches_projection_group(group, PROJECTION_MODE_TARGET):
+        return
+    if group.get("bam_decalit_version") != NODE_GROUP_VERSION:
+        return
+    if enabled and not _current_contact_projection(group):
+        modifier.node_group = _ensure_contact_projection()
+    elif not enabled and _is_contact_projection(group):
+        modifier.node_group = ensure_projection_node_group(PROJECTION_MODE_TARGET)
 
 
 def ensure_projection_node_group(projection_mode=None):
@@ -839,13 +1140,14 @@ def projection_modifier_matches(
     cage=None,
     triangulate=True,
     backface=False,
+    *, drag_preview=False,
 ):
     modifier = decal.modifiers.get(MODIFIER_NAME) if decal is not None else None
     if modifier is None or modifier.type != "NODES":
         return False
     node_group = modifier.node_group
     mode = normalize_projection_mode(projection_mode)
-    if node_group is None or node_group.name != node_group_name_for_mode(mode):
+    if not _matches_projection_group(node_group, mode) or _is_drag_preview(node_group) != drag_preview:
         return False
     if node_group.get("bam_decalit_version") != _node_group_version_for_mode(mode):
         return False
@@ -952,6 +1254,12 @@ def ensure_normal_transfer_modifier(decal, source, after_modifier=None, vertex_g
         if modifier is not None:
             decal.modifiers.remove(modifier)
         modifier = decal.modifiers.new(DATA_TRANSFER_MODIFIER_NAME, "DATA_TRANSFER")
+    if (normal_transfer_modifier_matches(decal, source, vertex_group, mix_mode)
+            and modifier.use_object_transform and not modifier.use_vert_data
+            and not modifier.use_edge_data and not modifier.use_poly_data
+            and not getattr(modifier, "invert_vertex_group", False)):
+        _ensure_modifier_after(decal, modifier, after_modifier)
+        return modifier
     modifier.object = source
     modifier.use_object_transform = True
     modifier.use_vert_data = False
@@ -978,9 +1286,118 @@ def remove_normal_transfer_modifier(decal):
     return False
 
 
-def normal_transfer_node_group_name(mix_mode=None, vertex_group=""):
+def normal_transfer_node_group_name(mix_mode=None, vertex_group="", *, local_preview=False):
     suffix = "_VolumeMask" if str(vertex_group or "") else ""
-    return f"{NORMAL_TRANSFER_NODE_GROUP_PREFIX}_{normalize_normal_transfer_mix_mode(mix_mode).title()}{suffix}"
+    if local_preview:
+        suffix += "_Drag"
+    mode = normalize_normal_transfer_mix_mode(mix_mode).title()
+    return f"{NORMAL_TRANSFER_NODE_GROUP_PREFIX}_{mode}{suffix}_v{NORMAL_TRANSFER_NODE_GROUP_VERSION}"
+
+
+def _sample_target_corner_normal(nodes, links, target_socket, *, local_preview=False):
+    """Return a decal-local normal and validity field evaluated at each decal corner."""
+    def make(kind, x, y):
+        node = nodes.new(kind)
+        node.location = (x, y)
+        node.width = 170
+        return node
+
+    def unit(vector, x, y):
+        node = make("ShaderNodeVectorMath", x, y)
+        node.operation = "NORMALIZE"
+        links.new(vector, node.inputs[0])
+        return node.outputs["Vector"]
+
+    # Capture the evaluated split normals before transforming the mesh. A
+    # relative Object Info alone can change custom normals under scale.
+    target = make("GeometryNodeObjectInfo", -2360, 190)
+    target.transform_space = "ORIGINAL"
+    links.new(target_socket, target.inputs["Object"])
+    position = make("GeometryNodeInputPosition", -2360, -310)
+    original = make("GeometryNodeInputNormal", -2360, -180)
+    if not local_preview:
+        capture = make("GeometryNodeCaptureAttribute", -2100, 190)
+        capture.domain = "CORNER"
+        capture.capture_items.new("VECTOR", "Normal")
+        links.new(target.outputs["Geometry"], capture.inputs["Geometry"])
+        links.new(original.outputs["Normal"], capture.inputs["Normal"])
+
+        # Preserve world-space distances for non-uniform scale and shear.
+        move = make("FunctionNodeTransformPoint", -2100, -105)
+        links.new(position.outputs["Position"], move.inputs[0])
+        links.new(target.outputs["Transform"], move.inputs["Transform"])
+        world = make("GeometryNodeSetPosition", -1780, 190)
+        links.new(capture.outputs["Geometry"], world.inputs["Geometry"])
+        links.new(move.outputs[0], world.inputs["Position"])
+
+    inverse = make("FunctionNodeInvertMatrix", -2100, -345)
+    transpose = make("FunctionNodeTransposeMatrix", -1860, -345)
+    links.new(target.outputs["Transform"], inverse.inputs["Matrix"])
+    links.new(inverse.outputs["Matrix"], transpose.inputs["Matrix"])
+    normal = make("FunctionNodeTransformDirection", -1530, -110)
+    links.new(transpose.outputs["Matrix"], normal.inputs["Transform"])
+    world_normal = unit(normal.outputs["Direction"], -1300, -110)
+
+    # Fast and Volume use their current position when there is no contact layer.
+    self_object = make("GeometryNodeSelfObject", -2360, -1000)
+    decal = make("GeometryNodeObjectInfo", -2080, -1000)
+    decal.transform_space = "ORIGINAL"
+    links.new(self_object.outputs[0], decal.inputs["Object"])
+    contact = make("GeometryNodeInputNamedAttribute", -2350, -560)
+    contact.data_type = "FLOAT_VECTOR"
+    contact.inputs["Name"].default_value = CONTACT_POSITION_ATTRIBUTE
+    point = make("GeometryNodeSwitch", -2080, -570)
+    point.input_type = "VECTOR"
+    links.new(contact.outputs["Exists"], point.inputs["Switch"])
+    links.new(contact.outputs["Attribute"], point.inputs["True"])
+    links.new(position.outputs["Position"], point.inputs["False"])
+
+    # A tiny step toward this face disambiguates coincident sharp-edge corners.
+    center = make("GeometryNodeFieldOnDomain", -1820, -730)
+    center.domain = "FACE"
+    center.data_type = "FLOAT_VECTOR"
+    links.new(point.outputs[0], center.inputs["Value"])
+    inset = make("ShaderNodeMix", -1525, -550)
+    inset.data_type = "VECTOR"
+    inset.inputs[0].default_value = NORMAL_SAMPLE_INSET
+    links.new(point.outputs[0], inset.inputs[4])
+    links.new(center.outputs["Value"], inset.inputs[5])
+    query = make("FunctionNodeTransformPoint", -1225, -545)
+    links.new(inset.outputs[1], query.inputs[0])
+    links.new(decal.outputs["Transform"], query.inputs["Transform"])
+    sample = make("GeometryNodeSampleNearestSurface", -920, 160)
+    sample.data_type = "FLOAT_VECTOR"
+    if local_preview:
+        # A similarity transform preserves nearest faces. Transform only the
+        # queries and sampled split normals, keeping the original mesh BVH.
+        to_target = make("FunctionNodeTransformPoint", -1140, -330)
+        links.new(query.outputs[0], to_target.inputs[0])
+        links.new(inverse.outputs["Matrix"], to_target.inputs["Transform"])
+        links.new(target.outputs["Geometry"], sample.inputs["Mesh"])
+        links.new(original.outputs["Normal"], sample.inputs["Value"])
+        links.new(to_target.outputs[0], sample.inputs["Sample Position"])
+        links.new(sample.outputs["Value"], normal.inputs["Direction"])
+        sampled = world_normal
+    else:
+        links.new(capture.outputs["Normal"], normal.inputs["Direction"])
+        links.new(world.outputs["Geometry"], sample.inputs["Mesh"])
+        links.new(world_normal, sample.inputs["Value"])
+        links.new(query.outputs[0], sample.inputs["Sample Position"])
+        sampled = sample.outputs["Value"]
+
+    # World to decal normal space is the transpose of the decal matrix.
+    local = make("FunctionNodeTransposeMatrix", -870, -600)
+    links.new(decal.outputs["Transform"], local.inputs["Matrix"])
+    back = make("FunctionNodeTransformDirection", -620, 70)
+    links.new(sampled, back.inputs["Direction"])
+    links.new(local.outputs["Matrix"], back.inputs["Transform"])
+    result = unit(back.outputs["Direction"], -380, 80)
+    valid = make("FunctionNodeBooleanMath", -580, -270)
+    valid.operation = "AND"
+    links.new(inverse.outputs["Invertible"], valid.inputs[0])
+    links.new(sample.outputs["Is Valid"], valid.inputs[1])
+    return result, valid.outputs[0]
+
 
 
 def _normal_transfer_custom_normal_output(nodes, links, sampled_normal, mix_mode):
@@ -1005,10 +1422,11 @@ def _normal_transfer_custom_normal_output(nodes, links, sampled_normal, mix_mode
     return normalize.outputs["Vector"]
 
 
-def build_normal_transfer_node_group(mix_mode=None, vertex_group=""):
+def build_normal_transfer_node_group(mix_mode=None, vertex_group="", *, local_preview=False):
     mix_mode = normalize_normal_transfer_mix_mode(mix_mode)
     vertex_group = str(vertex_group or "")
-    node_group = bpy.data.node_groups.new(normal_transfer_node_group_name(mix_mode, vertex_group), "GeometryNodeTree")
+    name = normal_transfer_node_group_name(mix_mode, vertex_group, local_preview=local_preview)
+    node_group = bpy.data.node_groups.new(name, "GeometryNodeTree")
     geometry_input = _new_socket(node_group, "Geometry", "INPUT", "NodeSocketGeometry")
     target_input = _new_socket(node_group, "Target", "INPUT", "NodeSocketObject")
     geometry_output = _new_socket(node_group, "Geometry", "OUTPUT", "NodeSocketGeometry")
@@ -1016,77 +1434,80 @@ def build_normal_transfer_node_group(mix_mode=None, vertex_group=""):
     nodes = node_group.nodes
     links = node_group.links
     group_input = nodes.new("NodeGroupInput")
-    group_input.location = (-620.0, 80.0)
+    group_input.location = (-2640.0, 500.0)
     group_output = nodes.new("NodeGroupOutput")
-    group_output.location = (760.0, 80.0)
-
-    object_info = nodes.new("GeometryNodeObjectInfo")
-    object_info.location = (-420.0, -80.0)
-    object_info.transform_space = "RELATIVE"
-    object_info.inputs["As Instance"].default_value = False
-
-    target_normal = nodes.new("GeometryNodeInputNormal")
-    target_normal.location = (-420.0, -260.0)
-    sample_surface = nodes.new("GeometryNodeSampleNearestSurface")
-    sample_surface.location = (-140.0, -80.0)
-    sample_surface.data_type = "FLOAT_VECTOR"
-
-    set_normal = nodes.new("GeometryNodeSetMeshNormal")
-    set_normal.location = (540.0, 80.0)
-    set_normal.mode = "FREE"
-    set_normal.domain = "POINT"
-
-    links.new(group_input.outputs[geometry_input.identifier], set_normal.inputs["Mesh"])
-    links.new(group_input.outputs[target_input.identifier], object_info.inputs["Object"])
-    links.new(object_info.outputs["Geometry"], sample_surface.inputs["Mesh"])
-    links.new(target_normal.outputs["Normal"], sample_surface.inputs["Value"])
-    custom_normal = _normal_transfer_custom_normal_output(
-        nodes,
-        links,
-        sample_surface.outputs["Value"],
-        mix_mode,
+    group_output.location = (1570.0, 500.0)
+    sampled, valid = _sample_target_corner_normal(
+        nodes, links, group_input.outputs[target_input.identifier], local_preview=local_preview,
     )
+    custom_normal = _normal_transfer_custom_normal_output(nodes, links, sampled, mix_mode)
     if vertex_group:
-        current_normal = nodes.new("GeometryNodeInputNormal")
-        current_normal.location = (240.0, -300.0)
-        named_attribute = nodes.new("GeometryNodeInputNamedAttribute")
-        named_attribute.location = (40.0, -440.0)
-        named_attribute.data_type = "FLOAT"
-        named_attribute.inputs["Name"].default_value = vertex_group
+        weight = nodes.new("GeometryNodeInputNamedAttribute")
+        weight.location = (-100.0, -560.0)
+        weight.data_type = "FLOAT"
+        weight.inputs["Name"].default_value = vertex_group
         compare = nodes.new("ShaderNodeMath")
-        compare.location = (260.0, -420.0)
+        compare.location = (140.0, -560.0)
         compare.operation = "GREATER_THAN"
         compare.inputs[1].default_value = 0.5
-        switch = nodes.new("GeometryNodeSwitch")
-        switch.location = (420.0, -220.0)
-        switch.input_type = "VECTOR"
-        links.new(named_attribute.outputs["Attribute"], compare.inputs[0])
-        links.new(compare.outputs["Value"], switch.inputs["Switch"])
-        links.new(current_normal.outputs["Normal"], switch.inputs["False"])
-        links.new(custom_normal, switch.inputs["True"])
-        custom_normal = switch.outputs["Output"]
-    links.new(custom_normal, set_normal.inputs["Custom Normal"])
-    links.new(set_normal.outputs["Mesh"], group_output.inputs[geometry_output.identifier])
+        links.new(weight.outputs["Attribute"], compare.inputs[0])
+        masked = nodes.new("FunctionNodeBooleanMath")
+        masked.location = (370.0, -470.0)
+        masked.operation = "AND"
+        links.new(valid, masked.inputs[0])
+        links.new(compare.outputs["Value"], masked.inputs[1])
+        valid = masked.outputs[0]
+
+    current = nodes.new("GeometryNodeInputNormal")
+    current.location = (600.0, -300.0)
+    switch = nodes.new("GeometryNodeSwitch")
+    switch.location = (800.0, 160.0)
+    switch.input_type = "VECTOR"
+    links.new(valid, switch.inputs["Switch"])
+    links.new(current.outputs["Normal"], switch.inputs["False"])
+    links.new(custom_normal, switch.inputs["True"])
+
+    set_normal = nodes.new("GeometryNodeSetMeshNormal")
+    set_normal.location = (1050.0, 500.0)
+    set_normal.mode = "FREE"
+    set_normal.domain = "CORNER"
+    links.new(group_input.outputs[geometry_input.identifier], set_normal.inputs["Mesh"])
+    links.new(switch.outputs[0], set_normal.inputs["Custom Normal"])
+    remove = nodes.new("GeometryNodeRemoveAttribute")
+    remove.location = (1310.0, 500.0)
+    remove.inputs["Name"].default_value = CONTACT_POSITION_ATTRIBUTE
+    links.new(set_normal.outputs["Mesh"], remove.inputs["Geometry"])
+    links.new(remove.outputs["Geometry"], group_output.inputs[geometry_output.identifier])
     node_group["bam_decalit_normal_transfer_mix_mode"] = mix_mode
     node_group["bam_decalit_normal_transfer_vertex_group"] = vertex_group
     node_group["bam_decalit_version"] = NORMAL_TRANSFER_NODE_GROUP_VERSION
     return node_group
 
 
-def ensure_normal_transfer_node_group(mix_mode=None, vertex_group=""):
+def _normal_transfer_group_matches(group, name, mix_mode, vertex_group):
+    return (
+        group is not None
+        and (group.name == name or group.name.startswith(name + "."))
+        and group.bl_idname == "GeometryNodeTree"
+        and group.get("bam_decalit_version") == NORMAL_TRANSFER_NODE_GROUP_VERSION
+        and group.get("bam_decalit_normal_transfer_mix_mode") == mix_mode
+        and group.get("bam_decalit_normal_transfer_vertex_group", "") == vertex_group
+    )
+
+
+def ensure_normal_transfer_node_group(mix_mode=None, vertex_group="", *, local_preview=False):
     mix_mode = normalize_normal_transfer_mix_mode(mix_mode)
     vertex_group = str(vertex_group or "")
-    name = normal_transfer_node_group_name(mix_mode, vertex_group)
+    name = normal_transfer_node_group_name(mix_mode, vertex_group, local_preview=local_preview)
     existing = bpy.data.node_groups.get(name)
-    if existing is not None and (
-        existing.bl_idname != "GeometryNodeTree"
-        or existing.get("bam_decalit_version") != NORMAL_TRANSFER_NODE_GROUP_VERSION
-        or existing.get("bam_decalit_normal_transfer_mix_mode") != mix_mode
-        or existing.get("bam_decalit_normal_transfer_vertex_group", "") != vertex_group
-    ):
-        bpy.data.node_groups.remove(existing, do_unlink=True)
-        existing = None
-    return existing or build_normal_transfer_node_group(mix_mode, vertex_group)
+    if _normal_transfer_group_matches(existing, name, mix_mode, vertex_group):
+        return existing
+    # Never unlink a shared group to free its name. Blender numbers collisions.
+    if existing is not None:
+        for group in bpy.data.node_groups:
+            if _normal_transfer_group_matches(group, name, mix_mode, vertex_group):
+                return group
+    return build_normal_transfer_node_group(mix_mode, vertex_group, local_preview=local_preview)
 
 
 def _node_group_input_identifier(node_group, name):
@@ -1103,25 +1524,45 @@ def normal_transfer_node_modifier_matches(decal, source, mix_mode=None, vertex_g
     mix_mode = normalize_normal_transfer_mix_mode(mix_mode)
     target_socket = _node_group_input_identifier(modifier.node_group, "Target")
     return bool(
-        modifier.node_group.name == normal_transfer_node_group_name(mix_mode, vertex_group)
+        _normal_transfer_group_matches(
+            modifier.node_group, normal_transfer_node_group_name(mix_mode, vertex_group), mix_mode, str(vertex_group or "")
+        )
         and target_socket
         and modifier_socket_value(modifier, target_socket, None) == source
     )
 
 
-def ensure_normal_transfer_node_modifier(decal, source, after_modifier=None, mix_mode=None, vertex_group=""):
+def can_use_local_raycast(decal, target):
+    # Relative reflections reverse winding. Retain the standard raycaster for
+    # those and for singular transforms.
+    return (target is not None and target.type == 'MESH'
+            and target.matrix_world.to_3x3().determinant() * decal.matrix_world.to_3x3().determinant() > 0)
+
+
+def uniform_target_metric(matrix):
+    axes = matrix.to_3x3().col
+    scale_sq = axes[0].length_squared
+    tolerance = scale_sq * 1e-6
+    return (scale_sq > 1e-16 and all(abs(axis.length_squared - scale_sq) <= tolerance for axis in axes)
+            and all(abs(axes[i].dot(axes[j])) <= tolerance for i, j in ((0, 1), (0, 2), (1, 2))))
+
+
+def ensure_normal_transfer_node_modifier(decal, source, after_modifier=None, mix_mode=None, vertex_group="", *, local_preview=False):
     if decal is None or source is None or getattr(source, "type", None) != "MESH":
         return None
     mix_mode = normalize_normal_transfer_mix_mode(mix_mode)
-    node_group = ensure_normal_transfer_node_group(mix_mode, vertex_group)
+    preview = local_preview or _is_drag_preview(getattr(after_modifier, "node_group", None))
+    local_preview = preview and uniform_target_metric(source.matrix_world)
+    node_group = ensure_normal_transfer_node_group(mix_mode, vertex_group, local_preview=local_preview)
     modifier = decal.modifiers.get(NORMAL_TRANSFER_NODE_MODIFIER_NAME)
     if modifier is None or modifier.type != "NODES":
         if modifier is not None:
             decal.modifiers.remove(modifier)
         modifier = decal.modifiers.new(NORMAL_TRANSFER_NODE_MODIFIER_NAME, "NODES")
-    modifier.node_group = node_group
+    if modifier.node_group != node_group:
+        modifier.node_group = node_group
     target_socket = _node_group_input_identifier(node_group, "Target")
-    if target_socket:
+    if target_socket and modifier_socket_value(modifier, target_socket, None) != source:
         set_modifier_socket_value(modifier, target_socket, source)
     _ensure_modifier_after(decal, modifier, after_modifier)
     return modifier
@@ -1144,6 +1585,10 @@ def ensure_normal_transfer(
     backend=None,
 ):
     backend = normalize_normal_transfer_backend(backend)
+    if after_modifier is None and decal is not None:
+        after_modifier = decal.modifiers.get(MODIFIER_NAME)
+    use_contact = backend == NORMAL_TRANSFER_BACKEND_GEOMETRY_NODES and getattr(source, "type", None) == "MESH"
+    _sync_contact_projection(after_modifier, use_contact)
     if backend == NORMAL_TRANSFER_BACKEND_GEOMETRY_NODES:
         remove_normal_transfer_modifier(decal)
         return ensure_normal_transfer_node_modifier(
@@ -1175,19 +1620,29 @@ def add_projection_modifier(
     material=None,
     triangulate=True,
     backface=False,
+    *, drag_preview=False,
 ):
     mode = normalize_projection_mode(projection_mode)
     if not decal.get(BAM_DECAL_TARGET_PROP) and target is not None and getattr(target, "type", None) == "MESH":
         decal[BAM_DECAL_TARGET_PROP] = target.name
-    node_group = ensure_projection_node_group(mode)
+    backend = normal_transfer_backend_from_decal(decal)
+    if mode == PROJECTION_MODE_FAST and drag_preview:
+        node_group = _drag_preview_group()
+    elif mode == PROJECTION_MODE_TARGET and backend == NORMAL_TRANSFER_BACKEND_GEOMETRY_NODES:
+        node_group = _ensure_contact_projection()
+    else:
+        node_group = ensure_projection_node_group(mode)
     modifier = decal.modifiers.get(MODIFIER_NAME)
     if modifier is None:
         modifier = decal.modifiers.new(MODIFIER_NAME, "NODES")
-    modifier.node_group = node_group
+    if modifier.node_group != node_group:
+        modifier.node_group = node_group
     set_modifier_socket_value(modifier, SOCKET_TARGET, target)
     set_modifier_socket_value(modifier, SOCKET_SUBDIVIDE, int(subdivide_level))
     set_modifier_socket_value(modifier, SOCKET_OFFSET, effective_projection_offset(decal, offset))
     set_modifier_socket_value(modifier, SOCKET_TRIM, bool(trim))
+    if drag_preview:
+        _sync_preview_range(modifier, cage, trim)
     backface_socket = backface_socket_identifier_for_mode(mode)
     if modifier_socket_exists(modifier, backface_socket):
         set_modifier_socket_value(modifier, backface_socket, bool(backface))
@@ -1218,7 +1673,7 @@ def add_projection_modifier(
         after_modifier=modifier,
         vertex_group=normal_transfer_group,
         mix_mode=normal_transfer_mix_mode_from_decal(decal),
-        backend=normal_transfer_backend_from_decal(decal),
+        backend=backend,
     )
     return modifier
 
@@ -1228,9 +1683,10 @@ def set_projection_carve_objects(decal, carve_cutter=None):
     if modifier is None or modifier.type != "NODES":
         return None
     mode = projection_mode_from_decal(decal)
-    if modifier.node_group is None or modifier.node_group.name != node_group_name_for_mode(mode):
+    if not _matches_projection_group(modifier.node_group, mode):
         modifier.node_group = ensure_projection_node_group(mode)
-    set_modifier_socket_value(modifier, SOCKET_CARVE_CUTTER, carve_cutter)
+    if modifier_socket_value(modifier, SOCKET_CARVE_CUTTER, None) != carve_cutter:
+        set_modifier_socket_value(modifier, SOCKET_CARVE_CUTTER, carve_cutter)
     return modifier
 
 
@@ -1244,11 +1700,17 @@ def ensure_projection_modifier(
     cage=None,
     triangulate=True,
     backface=False,
+    *, drag_preview=False,
 ):
     mode = normalize_projection_mode(projection_mode)
+    if drag_preview:
+        drag_preview = mode == PROJECTION_MODE_FAST and can_use_local_raycast(decal, target)
     actual_offset = effective_projection_offset(decal, offset)
-    if projection_modifier_matches(decal, target, subdivide_level, actual_offset, trim, mode, cage, triangulate, backface):
+    if projection_modifier_matches(decal, target, subdivide_level, actual_offset, trim, mode, cage, triangulate, backface,
+                                   drag_preview=drag_preview):
         modifier = decal.modifiers.get(MODIFIER_NAME)
+        if drag_preview:
+            _sync_preview_range(modifier, cage, trim)
         sync_projection_move_sockets(modifier, decal, mode)
         normal_transfer_group = VOLUME_NORMAL_TRANSFER_VERTEX_GROUP if mode == PROJECTION_MODE_VOLUME else ""
         ensure_normal_transfer(
@@ -1270,4 +1732,5 @@ def ensure_projection_modifier(
         cage=cage,
         triangulate=triangulate,
         backface=backface,
+        drag_preview=drag_preview,
     )

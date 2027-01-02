@@ -488,6 +488,11 @@ def axis_cage_from_delta(start_cage, delta):
     return max(0.0, float(start_cage) + float(delta))
 
 
+def depth_from_drag(start_cage, units):
+    # The display frame initially travels half as far as the physical cage.
+    return axis_cage_from_delta(start_cage, 2.0 * units)
+
+
 def axis_offset_from_delta(start_offset, delta):
     return max(0.0, float(start_offset) + float(delta))
 

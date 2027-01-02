@@ -4,6 +4,7 @@ from mathutils import Matrix, Vector
 from mathutils.geometry import tessellate_polygon
 
 from ..core.BAM_decal_names import decal_name, unique_decal_name
+from ..overlay.BAM_overlay import overlay_display_matrix
 from .BAM_object_utils import _link_object, disable_decal_shadow_visibility, tag_realtime_projection_update
 from .BAM_operator_constants import decal_data_collection_name, PROP_CARVE_CUTTER, PROP_CARVE_HELPER
 from ..projection.BAM_projection_nodes import set_projection_carve_objects
@@ -303,7 +304,7 @@ def screen_point_to_decal_local_xy(context, decal, screen_point):
     rv3d = context.space_data.region_3d
     origin = view3d_utils.region_2d_to_origin_3d(region, rv3d, screen_point)
     direction = view3d_utils.region_2d_to_vector_3d(region, rv3d, screen_point)
-    inverse = decal.matrix_world.inverted_safe()
+    inverse = overlay_display_matrix(decal).inverted_safe()
     local_origin = inverse @ origin
     local_direction = inverse.to_3x3() @ direction
     if abs(local_direction.z) <= 1e-8:

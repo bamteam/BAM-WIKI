@@ -8,6 +8,7 @@ import tempfile
 import time
 import uuid
 from array import array
+from functools import lru_cache
 from pathlib import Path
 
 import bpy
@@ -1029,19 +1030,28 @@ def _deferred_queue_missing_previews():
 
 
 def display_icon_cache_key(item):
+    return _display_icon_file_info(item)[0]
+
+
+def _display_icon_file_info(item):
     path_text = str(getattr(item, "preview_path", "") or "") if item is not None else ""
     path = Path(path_text) if path_text else None
-    if path is not None and path.exists():
+    if path is not None:
         try:
-            key = ("path", str(path), path.stat().st_mtime_ns, ensure_decal_id(item))
-            return (*key, item.preview_background) if item.preview_version >= TRANSPARENT_PREVIEW_VERSION else key
+            stat = path.stat()
+            key = ("path", str(path), stat.st_mtime_ns, ensure_decal_id(item))
+            if item.preview_version >= TRANSPARENT_PREVIEW_VERSION:
+                key += (item.preview_background,)
+            return key, stat
         except OSError:
             pass
     image_name = getattr(item, "preview_image_name", "") if item is not None else ""
     if image_name and bpy.data.images.get(image_name) is not None:
         key = ("image", image_name, ensure_decal_id(item))
-        return (*key, item.preview_background) if item.preview_version >= TRANSPARENT_PREVIEW_VERSION else key
-    return ("missing", ensure_decal_id(item) if item is not None else "")
+        if item.preview_version >= TRANSPARENT_PREVIEW_VERSION:
+            key += (item.preview_background,)
+        return key, None
+    return ("missing", ensure_decal_id(item) if item is not None else ""), None
 
 
 def _ensure_display_preview_collection():
@@ -1071,13 +1081,22 @@ def reset_display_preview_collection():
     _DISPLAY_PREVIEW_COLLECTION = None
 
 
-def display_preview_icon_key_for_path(path, background=None):
+@lru_cache(maxsize=512)
+def _resolved_preview_key(path, modified, size, inode, background):
+    # Paths may point through junctions. Resolve them once per file revision.
+    return _preview_key_digest(f"{path.resolve()}:{modified}:{size}", background)
+
+
+def display_preview_icon_key_for_path(path, background=None, *, file_stat=None):
     path = Path(path)
     try:
-        stat = path.stat()
-        path_key = f"{path.resolve()}:{stat.st_mtime_ns}:{stat.st_size}"
+        stat = file_stat if file_stat is not None else path.stat()
+        return _resolved_preview_key(path.absolute(), stat.st_mtime_ns, stat.st_size, stat.st_ino, background)
     except OSError:
-        path_key = str(path.absolute())
+        return _preview_key_digest(str(path.absolute()), background)
+
+
+def _preview_key_digest(path_key, background):
     if background:
         path_key = f"{path_key}:{background}"
     digest = hashlib.sha1(path_key.encode("utf-8")).hexdigest()[:16]
@@ -1150,13 +1169,13 @@ def display_preview_icon_id_for_image(image, background=None):
     return int(getattr(preview, "icon_id", 0) or 0)
 
 
-def _display_icon_cache_entry_is_valid(key, icon_id):
+def _display_icon_cache_entry_is_valid(key, icon_id, *, file_stat=None):
     if int(icon_id or 0) == 0:
         return True
     if _DISPLAY_PREVIEW_COLLECTION is None:
         return False
     if key[0] == "path":
-        preview_key = display_preview_icon_key_for_path(key[1], *key[4:])
+        preview_key = display_preview_icon_key_for_path(key[1], *key[4:], file_stat=file_stat)
     elif key[0] == "image":
         image = bpy.data.images.get(key[1])
         if image is None:
@@ -1196,6 +1215,7 @@ def clear_display_icon_cache_for_item(item):
 
 def reset_display_icon_runtime_cache():
     global _DISPLAY_ICON_TIMER_RUNNING
+    _resolved_preview_key.cache_clear()
     _DISPLAY_ICON_CACHE.clear()
     _DISPLAY_ICON_QUEUE.clear()
     _DISPLAY_ICON_QUEUE_KEYS.clear()
@@ -2827,11 +2847,11 @@ def preview_display_image_for_path(path, force_reload=False):
 
 
 def preview_display_icon_id(item):
-    key = display_icon_cache_key(item)
+    key, file_stat = _display_icon_file_info(item)
     if key[0] == "missing":
         return 0
     icon_id = _DISPLAY_ICON_CACHE.get(key)
-    if icon_id is not None and _display_icon_cache_entry_is_valid(key, icon_id):
+    if icon_id is not None and _display_icon_cache_entry_is_valid(key, icon_id, file_stat=file_stat):
         return icon_id
     _DISPLAY_ICON_CACHE.pop(key, None)
     queue_display_icon_key(key)

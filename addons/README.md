@@ -5,7 +5,7 @@ These folders contain the files extracted from publicly approved Blender Extensi
 | Package | Public release date | Source | Official ZIP SHA-256 |
 | --- | --- | --- | --- |
 | AutoMat 1.3.1 | 2026-07-16 | [Version history](https://extensions.blender.org/add-ons/bam/versions/) · [ZIP](https://extensions.blender.org/download/sha256:5dbbde5a9dbc0a72218affd6a3ef30d7e421adbc086d36f7149952a20969da9c/add-on-bam-v1.3.1.zip) | `5dbbde5a9dbc0a72218affd6a3ef30d7e421adbc086d36f7149952a20969da9c` |
-| Decalit 1.2.0 | 2026-12-22 | [Version history](https://extensions.blender.org/add-ons/bam-decalit/versions/#v120) · [ZIP](https://extensions.blender.org/download/sha256:96280b10eec82c79e487cf576fa8606aa32442cdb7df464f7378d03a31767d2b/add-on-bam-decalit-v1.2.0.zip) | `96280b10eec82c79e487cf576fa8606aa32442cdb7df464f7378d03a31767d2b` |
+| Decalit 1.2.4 | 2027-01-02 | [Version history](https://extensions.blender.org/add-ons/bam-decalit/versions/#v124) · [ZIP](https://extensions.blender.org/download/sha256:37ae00603566affd0da8e02617744679343eff68827f116783e6bd536e024067/add-on-bam-decalit-v1.2.4.zip) | `37ae00603566affd0da8e02617744679343eff68827f116783e6bd536e024067` |
 
 ## Layout and licensing
 

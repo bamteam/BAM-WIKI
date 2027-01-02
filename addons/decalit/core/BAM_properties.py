@@ -90,7 +90,9 @@ def preference_default(prop_name, fallback):
 
 
 def _stored_value(owner, prop_name, pref_name, fallback):
-    return owner.get(prop_name, preference_default(pref_name, fallback))
+    if prop_name in owner:
+        return owner[prop_name]
+    return preference_default(pref_name, fallback)
 
 
 def _bool_get(prop_name, pref_name, fallback):
@@ -148,6 +150,13 @@ def _update_bundled_library_visibility(self, _context):
     from ..library import BAM_decal_library
 
     BAM_decal_library.update_bundled_library_visibility()
+
+
+def _redraw_viewports(self, context):
+    for window in context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == 'VIEW_3D':
+                area.tag_redraw()
 
 
 class BAM_DECALIT_AddonPreferences(bpy.types.AddonPreferences):
@@ -215,7 +224,7 @@ class BAM_DECALIT_AddonPreferences(bpy.types.AddonPreferences):
     )
     bam_decalit_overlay_distance: bpy.props.FloatProperty(
         name="Overlay Distance",
-        description="Visual distance between projected decal geometry and bbox/gizmo overlay",
+        description="Base gap above the projected decal, up to 10% of the shorter side. Depth adds up to another 30%",
         default=DEFAULT_OVERLAY_DISTANCE,
         min=0.0,
         soft_max=0.2,
@@ -252,6 +261,12 @@ class BAM_DECALIT_AddonPreferences(bpy.types.AddonPreferences):
         step=25,
         precision=2,
     )
+    bam_decalit_show_quick_edit: bpy.props.BoolProperty(
+        name="Show Quick Edit Button",
+        description="Show an edit button beside the bounds of selected decals in the 3D Viewport",
+        default=True,
+        update=_redraw_viewports,
+    )
     bam_decalit_show_bundled_library: bpy.props.BoolProperty(
         name="Show BAM Test Logos",
         description="Show the built-in BAM TEST Logos collection in the Decal Library picker",
@@ -267,6 +282,7 @@ class BAM_DECALIT_AddonPreferences(bpy.types.AddonPreferences):
         checkbox_left = checkbox_row.column(align=True)
         checkbox_left.prop(self, "bam_decalit_default_guides")
         checkbox_left.prop(self, "bam_decalit_default_decals_trim")
+        checkbox_left.prop(self, "bam_decalit_show_quick_edit")
         checkbox_right = checkbox_row.column(align=True)
         checkbox_right.prop(self, "bam_decalit_default_triangulate")
         checkbox_right.prop(self, "bam_decalit_default_interactive_fast_preview")
@@ -639,11 +655,18 @@ def update_decal_cage(obj, context):
     new_cage = float(obj.bam_decalit_cage)
     old_cage = float(obj.get(APPLIED_CAGE_PROP, new_cage))
     delta = new_cage - old_cage
+    # The modal operator updates the view layer after syncing the projection.
+    # Keep the transform available for move sockets before that single update.
+    deferred = (active_preview_updates_suspended() and obj.get("bam_decalit_is_preview")
+                and obj.parent is None and not obj.constraints)
     if abs(delta) > 1e-9:
         normal = obj.matrix_world.to_3x3() @ Vector((0.0, 0.0, 1.0))
         if normal.length > 1e-9:
             normal.normalize()
-            obj.location = obj.location + normal * delta
+            if deferred:
+                obj.matrix_world.translation += normal * delta
+            else:
+                obj.location = obj.location + normal * delta
     if (
         modifier is not None
         and modifier.type == "NODES"
@@ -652,6 +675,8 @@ def update_decal_cage(obj, context):
     ):
         set_modifier_socket_value(modifier, SOCKET_CAGE, new_cage)
     obj[APPLIED_CAGE_PROP] = new_cage
+    if deferred:
+        return
     tag_decal_update(obj, context)
     if abs(delta) > 1e-9 and not obj.get("bam_decalit_is_preview") and obj.get("bam_decalit_topology_patch"):
         sync_active_preview_topology(context, obj)
@@ -810,6 +835,11 @@ def register():
         default=NORMAL_TRANSFER_BACKEND_DEFAULT,
         update=update_active_preview_normal_transfer_backend,
     )
+    bpy.types.Scene.bam_decalit_hide_new_backfaces = bpy.props.BoolProperty(
+        name="Hide Backfaces on New Decals",
+        description="Make the back of a new decal transparent as soon as its preview touches a surface. The library material stays unchanged",
+        default=True,
+    )
     bpy.types.Scene.bam_decalit_fast_align_scale = bpy.props.BoolProperty(
         name="FastAlign+Scale",
         description="Scale decal width to the distance between Fast Align points",
@@ -940,6 +970,7 @@ def unregister():
         "bam_decalit_normal_transfer_mix_mode",
         "bam_decalit_normal_transfer_backend",
         "bam_decalit_fast_align_scale",
+        "bam_decalit_hide_new_backfaces",
         "bam_decalit_interactive_fast_preview",
         "bam_decalit_preview_size",
     ):

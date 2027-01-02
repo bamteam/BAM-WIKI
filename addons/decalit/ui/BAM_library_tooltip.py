@@ -13,6 +13,55 @@ from ..shaders.BAM_sdf_shader import draw_sdf_round_rect
 
 _watchers = {}
 _draw_handle = None
+_drag_handles = []
+
+
+def drag_image(item):
+    try:
+        return preview_display_image_for_item(item)
+    except (ReferenceError, RuntimeError, OSError, AttributeError):
+        return None
+
+
+def draw_drag_thumbnail(context, image, mouse):
+    region = context.region
+    x, y = mouse[0] - region.x, mouse[1] - region.y
+    if not (0 <= x < region.width and 0 <= y < region.height):
+        return
+    scale = context.preferences.system.ui_scale or 1.0
+    side = min(76 * scale, region.width - 8, region.height - 8)
+    gap = 15 * scale
+    if side < 24:
+        return
+    right = region.width
+    if region.type == "WINDOW":
+        for part in context.area.regions:
+            if part.type == "UI" and part.width > 1:
+                if part.x <= mouse[0] < part.x + part.width:
+                    return
+                if part.x > region.x:
+                    right = min(right, part.x - region.x)
+    x = x + gap if x + gap + side < right else x - gap - side
+    y = y - gap - side if y > gap + side else y + gap
+    x = max(2, min(x, right - side - 2))
+    y = max(2, min(y, region.height - side - 2))
+    previous = gpu.state.blend_get()
+    try:
+        w, h = image.size
+        if not w or not h:
+            return
+        ratio = (side - 8 * scale) / max(w, h)
+        w, h = w * ratio, h * ratio
+        rect = dict(x_min=x, x_max=x+side, y_min=y, y_max=y+side, width=side, height=side)
+        draw_sdf_round_rect(rect, (0.016, 0.016, 0.016, 0.88), 6 * scale,
+                            border_width=scale, border_color=(0.22, 0.22, 0.22, 0.9))
+        gpu.state.blend_set("ALPHA")
+        draw_texture_2d(gpu.texture.from_image(image), (x+(side-w)/2, y+(side-h)/2), w, h,
+                        is_scene_linear_with_rec709_srgb_target=not image.colorspace_settings.is_data)
+    except (ReferenceError, RuntimeError):
+        pass
+    finally:
+        gpu.state.blend_set(previous)
 
 
 def request_preview(context, item):
@@ -243,12 +292,19 @@ def register():
     global _draw_handle
     bpy.utils.register_class(BAM_DECALIT_OT_watch_library_tooltip)
     if not bpy.app.background:
+        from .BAM_ui import _draw_drag_thumbnail
+        for region in ("WINDOW", "UI"):
+            handle = bpy.types.SpaceView3D.draw_handler_add(_draw_drag_thumbnail, (), region, "POST_PIXEL")
+            _drag_handles.append((handle, region))
         _draw_handle = bpy.types.SpaceView3D.draw_handler_add(_draw_preview, (), "WINDOW", "POST_PIXEL")
     bpy.app.handlers.load_pre.append(clear_tooltips)
 
 
 def unregister():
     global _draw_handle
+    for handle, region in _drag_handles:
+        bpy.types.SpaceView3D.draw_handler_remove(handle, region)
+    _drag_handles.clear()
     clear_tooltips(None)
     if clear_tooltips in bpy.app.handlers.load_pre:
         bpy.app.handlers.load_pre.remove(clear_tooltips)
